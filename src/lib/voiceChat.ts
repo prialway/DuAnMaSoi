@@ -5,8 +5,46 @@ export interface VoicePeerState {
   speaking: boolean;
 }
 
+const STUN_SERVERS: RTCIceServer[] = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+];
+
+function buildIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [...STUN_SERVERS];
+
+  // Optional: cấu hình TURN riêng qua biến môi trường lúc build (Vite).
+  // Ví dụ: VITE_TURN_URL="turn:turn.example.com:3478,turns:turn.example.com:5349"
+  const turnUrls = (import.meta.env.VITE_TURN_URL as string | undefined)
+    ?.split(',')
+    .map((url) => url.trim())
+    .filter(Boolean);
+  if (turnUrls?.length) {
+    servers.push({
+      urls: turnUrls,
+      username: import.meta.env.VITE_TURN_USERNAME as string | undefined,
+      credential: import.meta.env.VITE_TURN_CREDENTIAL as string | undefined,
+    });
+  }
+
+  // TURN relay công khai (miễn phí) làm phương án dự phòng. Bắt buộc phải có TURN
+  // thì người chơi sau NAT đối xứng/CGNAT mới nghe được nhau, vì STUN đơn thuần
+  // không thể thiết lập đường truyền P2P trực tiếp.
+  servers.push({
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turn:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  });
+
+  return servers;
+}
+
 const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+  iceServers: buildIceServers(),
+  iceCandidatePoolSize: 4,
 };
 
 class VoiceChatManager {
@@ -23,6 +61,7 @@ class VoiceChatManager {
   private peerVolumes = new Map<string, number>();
   private peerMuted = new Set<string>();
   private pendingCandidates = new Map<string, RTCIceCandidateInit[]>();
+  private peerRestarts = new Map<string, number>();
   private micTestAudio: HTMLAudioElement | null = null;
   private micTestStream: MediaStream | null = null;
   private micTestCtx: AudioContext | null = null;
@@ -390,7 +429,11 @@ class VoiceChatManager {
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      if (pc.connectionState === 'failed') {
+        // Rớt ICE (thường do NAT chặn đường P2P): thử khởi động lại ICE để dùng
+        // lại TURN relay trước khi bỏ kết nối.
+        this.restartPeer(peerId, pc);
+      } else if (pc.connectionState === 'closed') {
         this.closePeer(peerId);
       }
     };
@@ -398,9 +441,26 @@ class VoiceChatManager {
     return pc;
   }
 
-  private async createAndSendOffer(peerId: string, pc: RTCPeerConnection) {
+  private restartPeer(peerId: string, pc: RTCPeerConnection) {
+    if (this.peers.get(peerId) !== pc || pc.signalingState === 'closed') return;
+    const attempts = this.peerRestarts.get(peerId) ?? 0;
+    if (attempts >= 2) {
+      this.closePeer(peerId);
+      return;
+    }
+    this.peerRestarts.set(peerId, attempts + 1);
     try {
-      const offer = await pc.createOffer({ offerToReceiveAudio: true });
+      if (typeof pc.restartIce === 'function') pc.restartIce();
+    } catch {
+      // restartIce có thể không được hỗ trợ ở trình duyệt cũ.
+    }
+    void this.createAndSendOffer(peerId, pc, true);
+  }
+
+  private async createAndSendOffer(peerId: string, pc: RTCPeerConnection, iceRestart = false) {
+    try {
+      if (pc.signalingState === 'closed') return;
+      const offer = await pc.createOffer({ offerToReceiveAudio: true, iceRestart });
       await pc.setLocalDescription(offer);
       this.socket?.emit('voice:signal', {
         toPlayerId: peerId,
@@ -476,6 +536,7 @@ class VoiceChatManager {
 
   private closePeer(peerId: string) {
     this.pendingCandidates.delete(peerId);
+    this.peerRestarts.delete(peerId);
     const pc = this.peers.get(peerId);
     if (pc) {
       pc.close();
