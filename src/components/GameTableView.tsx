@@ -42,6 +42,24 @@ import {
   VILLAGE_NIGHT_IMG,
 } from './RoleArt.tsx';
 
+const CHAT_CHANNEL_LABELS: Record<ChatChannel, string> = {
+  public: 'Công khai',
+  wolf: 'Đàn Sói',
+  dead: 'Linh hồn',
+  jailer: 'Phòng giam',
+  lovers: 'Tình nhân',
+  narrator: 'Quản trò',
+};
+
+const CHAT_CHANNEL_HINTS: Record<ChatChannel, string> = {
+  public: 'cả làng',
+  wolf: 'riêng đàn Sói',
+  dead: 'cõi linh hồn',
+  jailer: 'riêng phòng giam',
+  lovers: 'riêng hai người yêu nhau',
+  narrator: 'quản trò',
+};
+
 function useCountdown(phaseEndsAt: number | null, pausedRemainingMs: number | null, paused: boolean): number {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -141,6 +159,7 @@ export function GameTableView({
   const [chatInput, setChatInput] = useState('');
   const [roleFlipped, setRoleFlipped] = useState(false);
   const [summaryTab, setSummaryTab] = useState<'players' | 'nights' | 'votes'>('players');
+  const [gameOverSummaryOpen, setGameOverSummaryOpen] = useState(view.phase === 'GAME_OVER');
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const isHost = view.hostId === view.myPlayerId;
@@ -179,6 +198,10 @@ export function GameTableView({
     setRoleFlipped(true);
   }, [view.phase]);
 
+  useEffect(() => {
+    setGameOverSummaryOpen(view.phase === 'GAME_OVER');
+  }, [view.phase]);
+
   // Switch chat channel gracefully if current channel becomes disallowed
   useEffect(() => {
     if (!view.allowedChannels.includes(chatChannel)) {
@@ -202,6 +225,12 @@ export function GameTableView({
     if (chatChannel === 'dead') return !me.alive;
     if (chatChannel === 'wolf') {
       return me.alive && view.phase === 'NIGHT' && view.allowedChannels.includes('wolf');
+    }
+    if (chatChannel === 'jailer') {
+      return view.phase === 'NIGHT' && view.allowedChannels.includes('jailer');
+    }
+    if (chatChannel === 'lovers') {
+      return view.allowedChannels.includes('lovers');
     }
     if (view.phase === 'DEFENSE') {
       return me.alive && view.verdict?.nomineeId === view.myPlayerId;
@@ -1159,10 +1188,12 @@ export function GameTableView({
               <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
-                    ['public', 'Công khai'],
-                    ['wolf', 'Đàn Sói'],
-                    ['dead', 'Linh hồn'],
-                    ['narrator', 'Quản trò'],
+                    ['public', CHAT_CHANNEL_LABELS.public],
+                    ['wolf', CHAT_CHANNEL_LABELS.wolf],
+                    ['dead', CHAT_CHANNEL_LABELS.dead],
+                    ['jailer', CHAT_CHANNEL_LABELS.jailer],
+                    ['lovers', CHAT_CHANNEL_LABELS.lovers],
+                    ['narrator', CHAT_CHANNEL_LABELS.narrator],
                   ] as Array<[ChatChannel, string]>
                 )
                   .filter(([ch]) => view.allowedChannels.includes(ch))
@@ -1177,7 +1208,11 @@ export function GameTableView({
                             ? 'bg-[#B83D4B] text-[#F1EBDD]'
                             : ch === 'dead'
                               ? 'bg-[#3D4258] text-[#F1EBDD]'
-                              : 'bg-[#7564D8] text-[#F1EBDD]'
+                              : ch === 'jailer'
+                                ? 'bg-[#A87936] text-[#F1EBDD]'
+                                : ch === 'lovers'
+                                  ? 'bg-[#A84569] text-[#F1EBDD]'
+                                  : 'bg-[#7564D8] text-[#F1EBDD]'
                           : 'text-[#F1EBDD]/62 hover:text-[#F1EBDD]'
                       }`}
                     >
@@ -1216,7 +1251,11 @@ export function GameTableView({
                         ? 'text-[#F6BCC3]'
                         : msg.channel === 'dead'
                           ? 'text-[#B5BCCF]'
-                          : 'text-[#F1EBDD]/95'
+                          : msg.channel === 'jailer'
+                            ? 'text-[#E5CA8D]'
+                            : msg.channel === 'lovers'
+                              ? 'text-[#F0B7CE]'
+                              : 'text-[#F1EBDD]/95'
                   }
                 >
                   {msg.channel !== 'narrator' && (
@@ -1236,7 +1275,7 @@ export function GameTableView({
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder={
                   canSendInCurrentChannel
-                    ? `Nhập tin nhắn (${chatChannel === 'wolf' ? 'riêng đàn Sói' : chatChannel === 'dead' ? 'cõi linh hồn' : 'cả làng'})...`
+                    ? `Nhập tin nhắn (${CHAT_CHANNEL_HINTS[chatChannel]})...`
                     : 'Không thể gửi tin nhắn lúc này'
                 }
                 className="flex-1 rounded-sm border border-[#F1EBDD]/15 bg-[#0B0E15] px-3.5 py-2.5 text-base text-[#F1EBDD] placeholder:text-[#F1EBDD]/35 focus:border-[#7564D8] focus:outline-none disabled:opacity-50"
@@ -1447,7 +1486,7 @@ export function GameTableView({
               </h3>
               <p
                 className={`mt-3 font-display text-lg font-bold tracking-wider ${
-                  seerBanner.isWolf ? 'text-[#B83D4B]' : 'text-[#D9B66F]'
+                  seerBanner.isWolf ? 'text-[#B83D4B]' : 'text-[#57C785]'
                 }`}
               >
                 {seerBanner.title?.includes('Thám tử')
@@ -1455,8 +1494,8 @@ export function GameTableView({
                     ? 'KHÁC PHE'
                     : 'CÙNG PHE'
                   : seerBanner.isWolf
-                    ? 'LÀ MA SÓI'
-                    : 'KHÔNG PHẢI MA SÓI'}
+                    ? 'PHE KHÁC · ĐỎ'
+                    : 'PHE DÂN · XANH'}
               </p>
               <button
                 type="button"
@@ -1472,7 +1511,7 @@ export function GameTableView({
 
       {/* GAME OVER Full Summary Overlay */}
       <AnimatePresence>
-        {view.phase === 'GAME_OVER' && view.winner && (
+        {view.phase === 'GAME_OVER' && view.winner && gameOverSummaryOpen && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1651,6 +1690,13 @@ export function GameTableView({
 
               {/* Actions */}
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setGameOverSummaryOpen(false)}
+                  className="cursor-pointer rounded-sm border border-[#D9B66F] bg-[#191E2D] px-5 py-2.5 text-sm font-medium text-[#F1EBDD] hover:bg-[#242B3D]"
+                >
+                  Quay lại phòng chơi
+                </button>
                 {isHost && (
                   <>
                     <button

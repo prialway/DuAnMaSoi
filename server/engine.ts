@@ -163,7 +163,7 @@ export function countsAsWolfForWin(role: RoleId | null): boolean {
 
 export function appearsAsWolfToSeer(role: RoleId | null): boolean {
   if (!role) return false;
-  return ROLE_DEFINITIONS[role].appearsAsWolfToSeer;
+  return ROLE_DEFINITIONS[role].appearsAsWolfToSeer || getAlignmentBucket(role) !== 'VILLAGE';
 }
 
 function getAlignmentBucket(role: RoleId | null): 'VILLAGE' | 'WOLF' | 'SOLO' {
@@ -765,7 +765,7 @@ export function submitNightAction(
       player,
       room.dayNumber,
       'seer',
-      `Soi ${target.name}: ${isWolf ? 'MA SÓI' : 'Không phải Ma sói'}.`,
+      `Soi ${target.name}: ${isWolf ? 'PHE KHÁC (đỏ)' : 'PHE DÂN (xanh)'}.`,
       isWolf
     );
     enqueueNightAction(room, {
@@ -1563,8 +1563,25 @@ export function getAllowedChannels(room: RoomState, viewer: PlayerState | undefi
   if (!viewer.alive) {
     channels.push('dead');
   }
-  if (viewer.alive && isWolfPackMember(viewer.role)) {
+  const isJailed = room.phase === 'NIGHT' && room.nightActions.jailerTarget === viewer.id;
+  if (viewer.alive && isWolfPackMember(viewer.role) && !isJailed) {
     channels.push('wolf');
+  }
+  if (
+    viewer.loverId &&
+    room.players.some((player) => player.id === viewer.loverId && player.loverId === viewer.id)
+  ) {
+    channels.push('lovers');
+  }
+  const jailedPlayerId = room.nightActions.jailerTarget;
+  if (
+    room.phase === 'NIGHT' &&
+    viewer.alive &&
+    jailedPlayerId &&
+    room.players.some((player) => player.id === jailedPlayerId && player.alive) &&
+    (viewer.role === 'jailer' || viewer.id === jailedPlayerId)
+  ) {
+    channels.push('jailer');
   }
   return channels;
 }
@@ -1577,6 +1594,26 @@ export function canSendChatMessage(room: RoomState, player: PlayerState | undefi
   if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') {
     return channel === 'public' ? { ok: true } : { ok: false, error: 'Kênh này chỉ dùng trong trận đấu.' };
   }
+  if (channel === 'lovers') {
+    const hasLover =
+      Boolean(player.loverId) &&
+      room.players.some((lover) => lover.id === player.loverId && lover.loverId === player.id);
+    return hasLover
+      ? { ok: true }
+      : { ok: false, error: 'Chỉ hai người yêu nhau mới dùng được kênh này.' };
+  }
+  if (channel === 'jailer') {
+    const jailedPlayerId = room.nightActions.jailerTarget;
+    const validJailerChat =
+      room.phase === 'NIGHT' &&
+      player.alive &&
+      Boolean(jailedPlayerId) &&
+      room.players.some((jailed) => jailed.id === jailedPlayerId && jailed.alive) &&
+      (player.role === 'jailer' || player.id === jailedPlayerId);
+    return validJailerChat
+      ? { ok: true }
+      : { ok: false, error: 'Kênh phòng giam chỉ mở cho Kẻ cầm tù và người bị cầm tù trong đêm.' };
+  }
   if (channel === 'dead') {
     return !player.alive ? { ok: true } : { ok: false, error: 'Chỉ người đã chết mới dùng được kênh linh hồn.' };
   }
@@ -1585,6 +1622,9 @@ export function canSendChatMessage(room: RoomState, player: PlayerState | undefi
       return { ok: false, error: 'Bạn không thuộc đàn Sói.' };
     }
     if (room.phase !== 'NIGHT') return { ok: false, error: 'Kênh Sói chỉ mở vào ban đêm.' };
+    if (room.nightActions.jailerTarget === player.id) {
+      return { ok: false, error: 'Người bị cầm tù không thể dùng kênh Đàn Sói.' };
+    }
     return { ok: true };
   }
   if (!player.alive) {

@@ -221,7 +221,7 @@ export function chooseBotVoteTarget(room: RoomState, bot: PlayerState): string {
     }
   }
 
-  // If bot is Seer and already spotted a wolf that's alive, prioritize them
+  // If the Seer bot has seen a living player outside the village faction, prioritize them
   if (bot.role === 'seer') {
     const spotted = candidates.find((p) =>
       bot.seerChecks.some((c) => c.targetId === p.id && c.isWolf)
@@ -245,14 +245,14 @@ export function chooseBotHunterTarget(room: RoomState, bot: PlayerState): string
 }
 
 export function pickBotDiscussionLine(room: RoomState, bot: PlayerState): string {
-  // If bot Seer knows a living wolf, occasionally hint at them
+  // If bot Seer sees a living player outside the village faction, occasionally hint at them
   if (bot.role === 'seer') {
-    const spottedWolf = bot.seerChecks.find((c) => {
+    const spottedOutsider = bot.seerChecks.find((c) => {
       if (!c.isWolf) return false;
       return room.players.some((p) => p.id === c.targetId && p.alive);
     });
-    if (spottedWolf && Math.random() < 0.65) {
-      return `Mọi người chú ý giúp mình: tôi thấy ${spottedWolf.targetName} rất đáng ngờ!`;
+    if (spottedOutsider && Math.random() < 0.65) {
+      return `Mọi người chú ý giúp mình: tôi thấy ${spottedOutsider.targetName} rất đáng ngờ!`;
     }
   }
   const pool = room.dayNumber <= 1 ? DISCUSSION_LINES_DAY_1 : DISCUSSION_LINES_LATER;

@@ -11,6 +11,7 @@ import {
   createEmptyNightActions,
   createEmptyStats,
   enterNight,
+  getAllowedChannels,
   getActivePlayersForNightStep,
   getVoiceChannel,
   resolveDayVote,
@@ -147,6 +148,89 @@ test('Jailer and jailed player keep a private voice channel for the night', () =
   assert.equal(getVoiceChannel(room, jailer), 'jailer');
   assert.equal(getVoiceChannel(room, prisoner), 'jailer');
   assert.equal(getVoiceChannel(room, wolf), 'wolf');
+});
+
+test('Jailer and prisoner can use a private text channel only during the jail night', () => {
+  const jailer = makePlayer('p1', 'Kẻ cầm tù', 'jailer');
+  const prisoner = makePlayer('p2', 'Tù nhân', 'werewolf');
+  const outsider = makePlayer('p3', 'Người ngoài', 'villager');
+  const room = makeRoom([jailer, prisoner, outsider]);
+  room.nightActions.jailerTarget = prisoner.id;
+  room.chat.push({
+    id: 'jailer-message',
+    channel: 'jailer',
+    senderId: jailer.id,
+    senderName: jailer.name,
+    text: 'Tin nhắn riêng',
+    timestamp: Date.now(),
+  });
+
+  assert.ok(getAllowedChannels(room, jailer).includes('jailer'));
+  assert.ok(getAllowedChannels(room, prisoner).includes('jailer'));
+  assert.ok(!getAllowedChannels(room, outsider).includes('jailer'));
+  assert.ok(!getAllowedChannels(room, prisoner).includes('wolf'));
+  assert.equal(canSendChatMessage(room, jailer, 'jailer').ok, true);
+  assert.equal(canSendChatMessage(room, prisoner, 'jailer').ok, true);
+  assert.equal(canSendChatMessage(room, outsider, 'jailer').ok, false);
+  assert.equal(canSendChatMessage(room, prisoner, 'wolf').ok, false);
+  assert.ok(buildPlayerView(room, prisoner.id).chat.some((message) => message.id === 'jailer-message'));
+  assert.ok(!buildPlayerView(room, outsider.id).chat.some((message) => message.id === 'jailer-message'));
+
+  room.phase = 'DISCUSSION';
+  assert.equal(canSendChatMessage(room, jailer, 'jailer').ok, false);
+});
+
+test('Only bonded lovers can read and send lover-channel messages', () => {
+  const cupid = makePlayer('p1', 'Cupid', 'cupid');
+  const loverA = makePlayer('p2', 'Người yêu A', 'villager', { loverId: 'p3' });
+  const loverB = makePlayer('p3', 'Người yêu B', 'tanner', { loverId: 'p2' });
+  const outsider = makePlayer('p4', 'Người ngoài', 'werewolf');
+  const room = makeRoom([cupid, loverA, loverB, outsider]);
+  room.phase = 'DISCUSSION';
+  room.chat.push({
+    id: 'lover-message',
+    channel: 'lovers',
+    senderId: loverA.id,
+    senderName: loverA.name,
+    text: 'Tin nhắn riêng',
+    timestamp: Date.now(),
+  });
+
+  assert.ok(getAllowedChannels(room, loverA).includes('lovers'));
+  assert.ok(getAllowedChannels(room, loverB).includes('lovers'));
+  assert.ok(!getAllowedChannels(room, outsider).includes('lovers'));
+  assert.equal(canSendChatMessage(room, loverA, 'lovers').ok, true);
+  assert.equal(canSendChatMessage(room, outsider, 'lovers').ok, false);
+  assert.ok(buildPlayerView(room, loverB.id).chat.some((message) => message.id === 'lover-message'));
+  assert.ok(!buildPlayerView(room, outsider.id).chat.some((message) => message.id === 'lover-message'));
+});
+
+test('Seer gets faction colors without learning exact roles', () => {
+  const outcomes: Array<[RoleId, boolean]> = [
+    ['villager', false],
+    ['cursed_wolf', false],
+    ['werewolf', true],
+    ['serial_killer', true],
+    ['tanner', true],
+    ['piper', true],
+  ];
+
+  for (const [targetRole, isNonVillage] of outcomes) {
+    const seer = makePlayer('seer', 'Tiên tri', 'seer');
+    const target = makePlayer('target', 'Mục tiêu', targetRole);
+    const room = makeRoom([seer, target]);
+    room.phase = 'NIGHT';
+    room.nightStep = 'SEER';
+    room.nightQueue = ['SEER'];
+
+    const result = submitNightAction(room, seer.id, { action: 'seer', targetId: target.id });
+    assert.equal(result.ok, true);
+    assert.equal(result.seerResult?.isWolf, isNonVillage, targetRole);
+    assert.equal(
+      buildPlayerView(room, seer.id).players.find((player) => player.id === target.id)?.role,
+      null
+    );
+  }
 });
 
 test('Wolf attacks Guarded target -> target survives', () => {

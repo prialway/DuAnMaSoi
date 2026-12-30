@@ -92,7 +92,7 @@ export type DeathCause =
   | 'LITTLE_GIRL_CAUGHT'
   | 'JAILER_SHOT';
 
-export type ChatChannel = 'public' | 'wolf' | 'dead' | 'narrator';
+export type ChatChannel = 'public' | 'wolf' | 'dead' | 'jailer' | 'lovers' | 'narrator';
 
 export interface RoleConfig {
   id: RoleId;

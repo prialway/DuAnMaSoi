@@ -691,10 +691,10 @@ export class GameManager {
       room,
       `Trời sáng rồi! Đến lượt cả làng cùng bàn thảo sôi nổi xem ai đang khả nghi nhất nhé!`
     );
-    this.broadcastRoom(room);
     this.schedule(room, Math.max(15, room.config.discussionDuration) * 1000, () => {
       this.beginVoting(room);
     });
+    this.broadcastRoom(room);
     this.scheduleBotDiscussionChat(room);
   }
 
@@ -710,10 +710,10 @@ export class GameManager {
         ? 'Hòa phiếu rồi nha! Mọi người bỏ phiếu lại nhanh trong nhóm hòa nhé!'
         : `Hết giờ thảo luận rồi! Đến lượt cả làng bỏ phiếu chọn ra nghi phạm nào!`
     );
-    this.broadcastRoom(room);
     this.schedule(room, Math.max(12, room.config.votingDuration) * 1000, () => {
       this.finishVoting(room);
     });
+    this.broadcastRoom(room);
     this.scheduleBotVotes(room);
   }
 
@@ -1342,7 +1342,12 @@ export class GameManager {
       const ctx = this.getSessionPlayer(socket);
       if (!ctx) return;
       const channel: ChatChannel =
-        payload?.channel === 'wolf' || payload?.channel === 'dead' ? payload.channel : 'public';
+        payload?.channel === 'wolf' ||
+        payload?.channel === 'dead' ||
+        payload?.channel === 'jailer' ||
+        payload?.channel === 'lovers'
+          ? payload.channel
+          : 'public';
       const check = canSendChatMessage(ctx.room, ctx.player, channel);
       if (!check.ok) {
         this.emitError(socket, check.error ?? 'Không thể gửi tin nhắn ở kênh này.');
