@@ -58,6 +58,7 @@ class VoiceChatManager {
   private volume = 0.85;
   private peers = new Map<string, RTCPeerConnection>();
   private remoteAudios = new Map<string, HTMLAudioElement>();
+  private makingOffers = new WeakSet<RTCPeerConnection>();
   private peerVolumes = new Map<string, number>();
   private peerMuted = new Set<string>();
   private pendingCandidates = new Map<string, RTCIceCandidateInit[]>();
@@ -210,7 +211,6 @@ class VoiceChatManager {
       });
       this.micOn = true;
       this.onMicChange?.(true);
-      this.socket?.emit('voice:join');
       this.emitVoiceState();
       return true;
     } catch {
@@ -327,17 +327,14 @@ class VoiceChatManager {
 
   private attachLocalTracksToPeers() {
     if (!this.localStream) return;
-    for (const [peerId, pc] of this.peers.entries()) {
-      const senders = pc.getSenders();
-      let added = false;
-      for (const track of this.localStream.getAudioTracks()) {
-        if (!senders.some((s) => s.track && s.track.id === track.id)) {
-          pc.addTrack(track, this.localStream);
-          added = true;
-        }
-      }
-      if (added) {
-        void this.createAndSendOffer(peerId, pc);
+    const [track] = this.localStream.getAudioTracks();
+    if (!track) return;
+    for (const pc of this.peers.values()) {
+      const audioSender = pc.getTransceivers().find((transceiver) => transceiver.receiver.track.kind === 'audio')?.sender;
+      if (audioSender) {
+        void audioSender.replaceTrack(track).catch(() => {
+          this.onError?.('Không thể gửi âm thanh từ micro. Hãy tắt rồi bật lại micro.');
+        });
       }
     }
   }
@@ -398,10 +395,14 @@ class VoiceChatManager {
 
     const pc = new RTCPeerConnection(ICE_CONFIG);
     this.peers.set(peerId, pc);
+    const audioTransceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
 
     if (this.localStream) {
-      for (const track of this.localStream.getAudioTracks()) {
-        pc.addTrack(track, this.localStream);
+      const [track] = this.localStream.getAudioTracks();
+      if (track) {
+        void audioTransceiver.sender.replaceTrack(track).catch(() => {
+          this.onError?.('Không thể gửi âm thanh từ micro. Hãy tắt rồi bật lại micro.');
+        });
       }
     }
 
@@ -415,8 +416,7 @@ class VoiceChatManager {
     };
 
     pc.ontrack = (ev) => {
-      const [stream] = ev.streams;
-      if (!stream) return;
+      const stream = ev.streams[0] ?? new MediaStream([ev.track]);
       let audio = this.remoteAudios.get(peerId);
       if (!audio) {
         audio = new Audio();
@@ -441,33 +441,18 @@ class VoiceChatManager {
     return pc;
   }
 
-  private restartPeer(peerId: string, pc: RTCPeerConnection) {
-    if (this.peers.get(peerId) !== pc || pc.signalingState === 'closed') return;
-    const attempts = this.peerRestarts.get(peerId) ?? 0;
-    if (attempts >= 2) {
-      this.closePeer(peerId);
-      return;
-    }
-    this.peerRestarts.set(peerId, attempts + 1);
+  private async createAndSendOffer(peerId: string, pc: RTCPeerConnection) {
     try {
-      if (typeof pc.restartIce === 'function') pc.restartIce();
-    } catch {
-      // restartIce có thể không được hỗ trợ ở trình duyệt cũ.
-    }
-    void this.createAndSendOffer(peerId, pc, true);
-  }
-
-  private async createAndSendOffer(peerId: string, pc: RTCPeerConnection, iceRestart = false) {
-    try {
-      if (pc.signalingState === 'closed') return;
-      const offer = await pc.createOffer({ offerToReceiveAudio: true, iceRestart });
+      const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
       this.socket?.emit('voice:signal', {
         toPlayerId: peerId,
         signal: { type: 'offer', sdp: offer.sdp },
       });
     } catch {
-      // Ignore transient negotiation errors
+      this.onError?.('Không thể khởi tạo kết nối micro với người chơi khác.');
+    } finally {
+      this.makingOffers.delete(pc);
     }
   }
 
