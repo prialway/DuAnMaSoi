@@ -6,16 +6,12 @@ import {
   Copy,
   Link2,
   LogOut,
-  Mic,
-  MicOff,
   Minus,
   Play,
   Plus,
   Send,
   Settings2,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -28,22 +24,11 @@ import {
 } from '../../shared/roles.ts';
 import type { PlayerView, RoleId, RuleConfig, TieRule } from '../../shared/types.ts';
 import { soundEngine } from '../lib/audio.ts';
-import type { VoicePeerState } from '../lib/voiceChat.ts';
 import { PlayerAvatarBadge, RoleArt } from './RoleArt.tsx';
 
 export function LobbyView({
   view,
-  micOn,
-  voiceStates,
-  micTestOn,
-  micLevel,
-  peerVolumes,
-  peerMuted,
-  onToggleMicTest,
-  onPeerVolume,
-  onPeerMute,
   narratorVoiceEnabled,
-  onToggleMic,
   onToggleNarratorVoice,
   onToggleReady,
   onUpdateConfig,
@@ -54,17 +39,7 @@ export function LobbyView({
   onSendChat,
 }: {
   view: PlayerView;
-  micOn: boolean;
-  voiceStates: Record<string, VoicePeerState>;
-  micTestOn: boolean;
-  micLevel: number;
-  peerVolumes: Record<string, number>;
-  peerMuted: Record<string, boolean>;
-  onToggleMicTest: () => void;
-  onPeerVolume: (peerId: string, level: number) => void;
-  onPeerMute: (peerId: string) => void;
   narratorVoiceEnabled: boolean;
-  onToggleMic: () => void;
   onToggleNarratorVoice: () => void;
   onToggleReady: (ready: boolean) => void;
   onUpdateConfig: (partial: Partial<RuleConfig>) => void;
@@ -176,42 +151,6 @@ export function LobbyView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onToggleMic}
-            title={micOn ? 'Tắt micro của bạn' : 'Bật micro để nói chuyện trong phòng'}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-sm border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-              micOn
-                ? 'border-[#D9B66F] bg-[#D9B66F]/20 text-[#F1EBDD] shadow-[0_0_14px_rgba(217,182,111,0.3)]'
-                : 'border-[#F1EBDD]/20 bg-[#151A28] text-[#F1EBDD]/80 hover:border-[#D9B66F]/60'
-            }`}
-          >
-            {micOn ? <Mic className="h-4 w-4 text-[#D9B66F]" /> : <MicOff className="h-4 w-4" />}
-            {micOn ? 'Mic đang bật' : 'Bật Mic'}
-          </button>
-          <button
-            type="button"
-            onClick={onToggleMicTest}
-            className={`flex cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-2.5 text-xs font-semibold ${
-              micTestOn
-                ? 'border-[#7564D8] bg-[#7564D8]/24 text-[#F1EBDD]'
-                : 'border-[#F1EBDD]/20 bg-[#151A28] text-[#F1EBDD]/80'
-            }`}
-          >
-            <AudioLines className="h-4 w-4" />
-            {micTestOn ? 'Dừng Test Mic' : 'Test Mic'}
-          </button>
-          {micTestOn && (
-            <div className="flex h-8 w-24 items-center gap-1.5 rounded-sm border border-[#7564D8]/35 bg-[#0E1119] px-2">
-              <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-[#252A3A]">
-                <div
-                  className="h-full rounded-full bg-[#D9B66F] transition-[width] duration-100"
-                  style={{ width: `${Math.round(micLevel * 100)}%` }}
-                />
-              </div>
-              <span className="text-[10px] tabular-nums text-[#D9B66F]">{Math.round(micLevel * 100)}%</span>
-            </div>
-          )}
           <button
             type="button"
             onClick={onToggleNarratorVoice}
@@ -343,9 +282,6 @@ export function LobbyView({
 
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {view.players.map((p) => {
-                const vState = voiceStates[p.id];
-                const isSpeaking = Boolean(vState?.speaking);
-                const isMicLive = Boolean(vState?.micOn);
                 return (
                 <div
                   key={p.id}
@@ -356,17 +292,7 @@ export function LobbyView({
                   }`}
                 >
                   <div className="relative">
-                    <PlayerAvatarBadge avatarId={p.avatarId} size={42} speaking={isSpeaking} />
-                    {!p.isBot && isMicLive && (
-                      <span
-                        title={isSpeaking ? 'Đang nói' : 'Micro đang bật'}
-                        className={`absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border border-[#10131C] ${
-                          isSpeaking ? 'bg-[#D9B66F] text-[#10131C]' : 'bg-[#7564D8] text-[#F1EBDD]'
-                        }`}
-                      >
-                        <Mic className="h-2.5 w-2.5" />
-                      </span>
-                    )}
+                    <PlayerAvatarBadge avatarId={p.avatarId} size={42} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-[#F1EBDD]">
@@ -384,28 +310,6 @@ export function LobbyView({
                       {!p.connected && !p.isBot ? ' · Mất kết nối' : ''}
                     </p>
                   </div>
-                  {p.id !== view.myPlayerId && !p.isBot && isMicLive && (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onPeerMute(p.id)}
-                        aria-label={peerMuted[p.id] ? `Bật tiếng ${p.name}` : `Tắt tiếng ${p.name}`}
-                        className="cursor-pointer text-[#F1EBDD]/65 hover:text-[#D9B66F]"
-                      >
-                        {peerMuted[p.id] ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                      </button>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={peerMuted[p.id] ? 0 : (peerVolumes[p.id] ?? 1)}
-                        onChange={(event) => onPeerVolume(p.id, Number(event.target.value))}
-                        aria-label={`Âm lượng mic của ${p.name}`}
-                        className="h-1 w-14 cursor-pointer accent-[#D9B66F]"
-                      />
-                    </div>
-                  )}
                   {isHost && p.isBot && (
                     <button
                       type="button"

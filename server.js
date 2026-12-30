@@ -523,14 +523,14 @@ var ROLE_DEFINITIONS = {
     englishName: "Jailer",
     faction: "VILLAGE",
     factionLabel: "Phe D\xE2n l\xE0ng",
-    shortDesc: "C\u1EA7m t\xF9 m\u1ED9t ng\u01B0\u1EDDi m\u1ED7i \u0111\xEAm \u0111\u1EC3 tra h\u1ECFi ri\xEAng b\u1EB1ng voice v\xE0 c\xF3 th\u1EC3 b\u1EAFn m\u1ED9t l\u1EA7n.",
-    abilityDesc: "Ch\u1ECDn m\u1ED9t ng\u01B0\u1EDDi c\xF2n s\u1ED1ng \u0111\u1EC3 t\u1EA1o k\xEAnh voice ri\xEAng gi\u1EEFa b\u1EA1n v\xE0 ng\u01B0\u1EDDi \u0111\xF3 trong \u0111\xEAm. M\u1ED9t l\u1EA7n duy nh\u1EA5t trong tr\u1EADn, b\u1EA1n c\xF3 th\u1EC3 d\xF9ng k\u1EBFt qu\u1EA3 tra h\u1ECFi \u0111\u1EC3 b\u1EAFn h\u1EA1 m\u1EE5c ti\xEAu.",
+    shortDesc: "C\u1EA7m t\xF9 m\u1ED9t ng\u01B0\u1EDDi m\u1ED7i \u0111\xEAm \u0111\u1EC3 tra h\u1ECFi v\xE0 c\xF3 th\u1EC3 b\u1EAFn m\u1ED9t l\u1EA7n.",
+    abilityDesc: "Ch\u1ECDn m\u1ED9t ng\u01B0\u1EDDi c\xF2n s\u1ED1ng \u0111\u1EC3 c\u1EA7m t\xF9 trong \u0111\xEAm. M\u1ED9t l\u1EA7n duy nh\u1EA5t trong tr\u1EADn, b\u1EA1n c\xF3 th\u1EC3 d\xF9ng k\u1EBFt qu\u1EA3 tra h\u1ECFi \u0111\u1EC3 b\u1EAFn h\u1EA1 m\u1EE5c ti\xEAu.",
     triggerCondition: "C\xF2n s\u1ED1ng v\xE0 c\xF3 \xEDt nh\u1EA5t m\u1ED9t ng\u01B0\u1EDDi ch\u01A1i kh\xE1c.",
     actionTiming: "Ban \u0111\xEAm",
     usesLimit: "C\u1EA7m t\xF9 m\u1ED7i \u0111\xEAm \xB7 B\u1EAFn t\u1ED1i \u0111a 1 l\u1EA7n c\u1EA3 tr\u1EADn",
     validTargets: "1 ng\u01B0\u1EDDi ch\u01A1i c\xF2n s\u1ED1ng kh\xE1c",
     failCondition: "Kh\xF4ng th\u1EC3 b\u1EAFn l\u1EA1i sau khi \u0111\xE3 d\xF9ng; m\u1EE5c ti\xEAu b\u1ECB H\u1ED9 v\u1EC7 ch\u1EB7n s\u1EBD s\u1ED1ng s\xF3t.",
-    interactions: "Ch\u1EC9 K\u1EBB c\u1EA7m t\xF9 v\xE0 t\xF9 nh\xE2n \u1EDF k\xEAnh voice ri\xEAng trong \u0111\xEAm; ph\xE1t s\xFAng b\u1ECB H\u1ED9 v\u1EC7 ch\u1EB7n.",
+    interactions: "Ph\xE1t s\xFAng c\u1EE7a K\u1EBB c\u1EA7m t\xF9 b\u1ECB H\u1ED9 v\u1EC7 ch\u1EB7n.",
     winCondition: "Phe D\xE2n l\xE0ng chi\u1EBFn th\u1EAFng.",
     usageTip: "Tra h\u1ECFi vai tr\xF2 \u0111\xE1ng ng\u1EDD tr\u01B0\u1EDBc khi d\xF9ng ph\xE1t s\xFAng duy nh\u1EA5t.",
     appearsAsWolfToSeer: false,
@@ -2403,18 +2403,6 @@ function canSendChatMessage(room, player, channel) {
   }
   return { ok: true };
 }
-function getVoiceChannel(room, player) {
-  if (!player) return "muted";
-  if (room.phase === "LOBBY" || room.phase === "GAME_OVER") return "public";
-  if (!player.alive) return "muted";
-  if (room.phase === "NIGHT") {
-    if (room.nightActions.jailerTarget && (player.role === "jailer" || player.id === room.nightActions.jailerTarget)) {
-      return "jailer";
-    }
-    return isWolfPackMember(player.role) ? "wolf" : "muted";
-  }
-  return "public";
-}
 function buildPlayerView(room, viewerId) {
   const viewer = room.players.find((p) => p.id === viewerId);
   const viewerIsWolf = viewer ? isWolfPackMember(viewer.role) : false;
@@ -2564,7 +2552,7 @@ function buildPlayerView(room, viewerId) {
           break;
         case "JAILER":
           base.title = "K\u1EBB c\u1EA7m t\xF9 tra h\u1ECFi";
-          base.instruction = "Ch\u1ECDn 1 t\xF9 nh\xE2n \u0111\u1EC3 m\u1EDF k\xEAnh voice ri\xEAng. B\u1EA1n c\xF3 th\u1EC3 b\u1EAFn h\u1ECD m\u1ED9t l\u1EA7n duy nh\u1EA5t trong tr\u1EADn.";
+          base.instruction = "Ch\u1ECDn 1 t\xF9 nh\xE2n \u0111\u1EC3 tra h\u1ECFi. B\u1EA1n c\xF3 th\u1EC3 b\u1EAFn h\u1ECD m\u1ED9t l\u1EA7n duy nh\u1EA5t trong tr\u1EADn.";
           base.jailerShotAvailable = !viewer.jailerShotUsed;
           break;
         case "WITCH": {
@@ -3161,10 +3149,7 @@ var GameManager = class {
     this.botTimers = /* @__PURE__ */ new Map();
     this.socketToPlayer = /* @__PURE__ */ new Map();
     this.playerToSocket = /* @__PURE__ */ new Map();
-    this.voiceStates = /* @__PURE__ */ new Map();
-    this.voiceChannels = /* @__PURE__ */ new Map();
     this.rateLimits = /* @__PURE__ */ new Map();
-    this.voiceSignalRateLimits = /* @__PURE__ */ new Map();
     this.history = [];
     this.io = io;
     this.authStore = authStore;
@@ -3427,45 +3412,7 @@ var GameManager = class {
       room.chat = room.chat.slice(-260);
     }
   }
-  broadcastVoiceStates(roomCode) {
-    const room = this.rooms.get(roomCode);
-    if (!room) return;
-    const map = this.voiceStates.get(roomCode);
-    for (const viewer of room.players) {
-      const socketId = this.playerToSocket.get(viewer.id);
-      if (!socketId) continue;
-      const channel = getVoiceChannel(room, viewer);
-      const payload = {};
-      if (map && channel !== "muted") {
-        for (const peer of room.players) {
-          if (getVoiceChannel(room, peer) !== channel) continue;
-          const state = map.get(peer.id);
-          if (state) payload[peer.id] = state;
-        }
-      }
-      this.io.to(socketId).emit("room:voice_states", payload);
-    }
-  }
-  enforceDeadVoiceMutes(room) {
-    if (room.phase === "LOBBY" || room.phase === "GAME_OVER") return;
-    const map = this.voiceStates.get(room.roomCode);
-    if (!map) return;
-    let changed = false;
-    for (const p of room.players) {
-      if (!p.alive) {
-        const cur = map.get(p.id);
-        if (cur && (cur.micOn || cur.speaking)) {
-          map.set(p.id, { micOn: false, speaking: false });
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      this.broadcastVoiceStates(room.roomCode);
-    }
-  }
   broadcastRoom(room) {
-    this.enforceDeadVoiceMutes(room);
     for (const player of room.players) {
       const sockId = this.playerToSocket.get(player.id);
       if (!sockId) continue;
@@ -3826,28 +3773,11 @@ var GameManager = class {
       this.playerToSocket.delete(player.id);
     }
     player.connected = false;
-    const vMap = this.voiceStates.get(room.roomCode);
-    if (vMap) {
-      vMap.delete(player.id);
-      this.broadcastVoiceStates(room.roomCode);
-    }
-    const channelMap = this.voiceChannels.get(room.roomCode);
-    const previousChannel = channelMap?.get(player.id);
-    channelMap?.delete(player.id);
-    if (channelMap && previousChannel && previousChannel !== "muted") {
-      for (const peer of room.players) {
-        if (peer.id === player.id || channelMap.get(peer.id) !== previousChannel) continue;
-        const peerSocketId = this.playerToSocket.get(peer.id);
-        if (peerSocketId) this.io.to(peerSocketId).emit("voice:peer_left", { playerId: player.id });
-      }
-    }
     if (explicitLeave && room.phase === "LOBBY") {
       room.players = room.players.filter((p) => p.id !== player.id);
       if (room.players.every((p) => p.isBot)) {
         this.clearTimer(room.roomCode);
         this.clearBotTimers(room.roomCode);
-        this.voiceStates.delete(room.roomCode);
-        this.voiceChannels.delete(room.roomCode);
         this.rooms.delete(room.roomCode);
         return;
       }
@@ -3864,8 +3794,6 @@ var GameManager = class {
         if (latest && latest.players.every((p) => p.isBot || !p.connected)) {
           this.clearTimer(room.roomCode);
           this.clearBotTimers(room.roomCode);
-          this.voiceStates.delete(room.roomCode);
-          this.voiceChannels.delete(room.roomCode);
           this.rooms.delete(room.roomCode);
         }
       }, 15 * 60 * 1e3);
@@ -4277,146 +4205,12 @@ var GameManager = class {
       }
       this.broadcastRoom(ctx.room);
     });
-    socket.on("voice:join", () => {
-      if (!this.checkRateLimit(socket.id, 6)) return;
-      const ctx = this.getSessionPlayer(socket);
-      if (!ctx) return;
-      const { room, player } = ctx;
-      const myChannel = getVoiceChannel(room, player);
-      const channelMap = this.voiceChannels.get(room.roomCode) ?? /* @__PURE__ */ new Map();
-      const previousChannel = channelMap.get(player.id);
-      if (previousChannel && previousChannel !== myChannel && previousChannel !== "muted") {
-        for (const peer of room.players) {
-          if (peer.id === player.id || channelMap.get(peer.id) !== previousChannel) continue;
-          const peerSocketId = this.playerToSocket.get(peer.id);
-          if (peerSocketId) this.io.to(peerSocketId).emit("voice:peer_left", { playerId: player.id });
-        }
-      }
-      channelMap.set(player.id, myChannel);
-      this.voiceChannels.set(room.roomCode, channelMap);
-      const map = this.voiceStates.get(room.roomCode) ?? /* @__PURE__ */ new Map();
-      if (myChannel === "muted") {
-        map.set(player.id, { micOn: false, speaking: false });
-      } else if (!map.has(player.id)) {
-        map.set(player.id, { micOn: false, speaking: false });
-      }
-      this.voiceStates.set(room.roomCode, map);
-      if (myChannel !== "muted") {
-        for (const peer of room.players) {
-          if (peer.id === player.id || peer.isBot || !peer.connected || channelMap.get(peer.id) !== myChannel || getVoiceChannel(room, peer) !== myChannel) {
-            continue;
-          }
-          const peerSocketId = this.playerToSocket.get(peer.id);
-          if (!peerSocketId) continue;
-          socket.emit("voice:peer_joined", { playerId: peer.id });
-          this.io.to(peerSocketId).emit("voice:peer_joined", { playerId: player.id });
-        }
-      }
-      this.broadcastVoiceStates(room.roomCode);
-    });
-    socket.on("voice:state", (payload) => {
-      if (!this.checkRateLimit(socket.id, 18)) return;
-      const ctx = this.getSessionPlayer(socket);
-      if (!ctx) return;
-      const { room, player } = ctx;
-      const channel = getVoiceChannel(room, player);
-      const channelAllowed = channel !== "muted";
-      const micOn = channelAllowed && Boolean(payload?.micOn);
-      const speaking = channelAllowed && micOn && Boolean(payload?.speaking);
-      const map = this.voiceStates.get(room.roomCode) ?? /* @__PURE__ */ new Map();
-      const prev = map.get(player.id);
-      if (!prev || prev.micOn !== micOn || prev.speaking !== speaking) {
-        map.set(player.id, { micOn, speaking });
-        this.voiceStates.set(room.roomCode, map);
-        this.broadcastVoiceStates(room.roomCode);
-      }
-    });
-    socket.on(
-      "voice:signal",
-      (payload) => {
-        if (!this.checkRateLimit(socket.id, 120, this.voiceSignalRateLimits)) return;
-        const ctx = this.getSessionPlayer(socket);
-        if (!ctx) return;
-        const toPlayerId = sanitizeText(payload?.toPlayerId, 64);
-        if (!toPlayerId || toPlayerId === ctx.player.id || !payload?.signal) return;
-        const target = ctx.room.players.find((p) => p.id === toPlayerId && !p.isBot);
-        if (!target) return;
-        const senderChannel = getVoiceChannel(ctx.room, ctx.player);
-        if (senderChannel === "muted" || senderChannel !== getVoiceChannel(ctx.room, target)) return;
-        const targetSockId = this.playerToSocket.get(target.id);
-        if (!targetSockId) return;
-        const rawLen = JSON.stringify(payload.signal).length;
-        if (rawLen > 32e3) return;
-        this.io.to(targetSockId).emit("voice:signal", {
-          fromPlayerId: ctx.player.id,
-          signal: payload.signal
-        });
-      }
-    );
     socket.on("disconnect", () => {
       this.rateLimits.delete(socket.id);
-      this.voiceSignalRateLimits.delete(socket.id);
       this.detachAndRemoveIfLobby(socket, false);
     });
   }
 };
-
-// server/voiceIceConfig.ts
-import { createHmac, randomBytes } from "node:crypto";
-var STUN_SERVER = { urls: "stun:stun.l.google.com:19302" };
-var TURN_CREDENTIAL_TTL_SECONDS = 12 * 60 * 60;
-function createVoiceIceConfig(env = process.env, now = Date.now()) {
-  const turnUrls = (env.TURN_URLS ?? "").split(",").map((url) => url.trim()).filter(Boolean);
-  const sharedSecret = env.TURN_SHARED_SECRET?.trim();
-  const staticUsername = env.TURN_USERNAME?.trim();
-  const staticCredential = env.TURN_CREDENTIAL?.trim();
-  const expiresAtSetting = env.TURN_CREDENTIAL_EXPIRES_AT?.trim();
-  const hasStaticCredentials = Boolean(staticUsername || staticCredential || expiresAtSetting);
-  if (turnUrls.length === 0 && !sharedSecret && !hasStaticCredentials) {
-    return { iceServers: [STUN_SERVER], turnConfigured: false };
-  }
-  if (turnUrls.some((url) => !/^turns?:/i.test(url))) {
-    throw new Error("TURN_URLS may only contain turn: or turns: URLs.");
-  }
-  if (hasStaticCredentials) {
-    if (sharedSecret || turnUrls.length === 0 || !staticUsername || !staticCredential) {
-      throw new Error("Static TURN credentials require TURN_URLS, TURN_USERNAME, and TURN_CREDENTIAL only.");
-    }
-    const usernameExpiry = staticUsername.match(/^v\d+:(\d+):/)?.[1];
-    const expiresAt2 = expiresAtSetting ? Number(expiresAtSetting) : Number(usernameExpiry);
-    if (!Number.isSafeInteger(expiresAt2) || expiresAt2 <= Math.floor(now / 1e3)) {
-      throw new Error("Static TURN credentials are expired or missing a Unix expiry timestamp.");
-    }
-    return {
-      iceServers: [
-        STUN_SERVER,
-        {
-          urls: turnUrls,
-          username: staticUsername,
-          credential: staticCredential
-        }
-      ],
-      turnConfigured: true
-    };
-  }
-  if (turnUrls.length === 0 || !sharedSecret) {
-    throw new Error("TURN_URLS and TURN_SHARED_SECRET must both be configured.");
-  }
-  const expiresAt = Math.floor(now / 1e3) + TURN_CREDENTIAL_TTL_SECONDS;
-  const username = `${expiresAt}:${randomBytes(8).toString("hex")}`;
-  const credential = createHmac("sha1", sharedSecret).update(username).digest("base64");
-  return {
-    iceServers: [
-      STUN_SERVER,
-      {
-        urls: turnUrls,
-        username,
-        credential
-      }
-    ],
-    turnConfigured: true
-  };
-}
 
 // server.ts
 var configuredPort = process.env.PORT;
@@ -4508,21 +4302,6 @@ async function bootstrap() {
   };
   app.get("/health", healthCheck);
   app.get("/api/health", healthCheck);
-  app.get("/api/voice/ice-config", (req, res) => {
-    const ip = req.ip || "unknown";
-    if (!allowTtsRequest(`voice-ice:${ip}`, 20)) {
-      res.setHeader("Retry-After", "30");
-      res.status(429).json({ error: "Qu\xE1 nhi\u1EC1u y\xEAu c\u1EA7u c\u1EA5u h\xECnh voice." });
-      return;
-    }
-    try {
-      res.setHeader("Cache-Control", "no-store");
-      res.json(createVoiceIceConfig());
-    } catch (error) {
-      console.error("Voice ICE configuration failed:", error);
-      res.status(503).json({ error: "M\xE1y ch\u1EE7 voice ch\u01B0a \u0111\u01B0\u1EE3c c\u1EA5u h\xECnh \u0111\xFAng." });
-    }
-  });
   app.get("/api/rooms", (_req, res) => {
     res.json({ rooms: gameManager.getPublicRooms() });
   });

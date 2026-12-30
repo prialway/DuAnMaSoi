@@ -62,17 +62,6 @@ not configured in this project.
 Socket.IO accepts same-origin browser connections, which matches the combined
 frontend/backend deployment. Cross-origin browser Socket.IO requests are denied.
 
-Voice uses WebRTC and requires a TURN relay for reliable connections between
-players on restrictive networks. Configure `TURN_URLS` and `TURN_SHARED_SECRET`
-on Render using a TURN service with coturn REST (`use-auth-secret`) enabled.
-The server creates short-lived credentials and never sends the shared secret to
-the browser. Without these values the app falls back to STUN, which may not work
-between some networks.
-For a temporary provider-issued credential, use `TURN_URLS`, `TURN_USERNAME`,
-and `TURN_CREDENTIAL`; its Unix expiry must be encoded as `vN:<expiry>:` in the
-username or supplied through `TURN_CREDENTIAL_EXPIRES_AT`. Such credentials
-expire and must be refreshed manually, so this is suitable only for testing.
-
 ## Checks
 
 ```sh

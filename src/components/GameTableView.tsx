@@ -7,8 +7,6 @@ import {
   Gavel,
   Heart,
   HeartHandshake,
-  Mic,
-  MicOff,
   Moon,
   Music,
   Pause,
@@ -32,7 +30,6 @@ import {
 } from '../../shared/roles.ts';
 import type { ChatChannel, PlayerView, PlayerViewPlayer, VerdictChoice } from '../../shared/types.ts';
 import { soundEngine } from '../lib/audio.ts';
-import type { VoicePeerState } from '../lib/voiceChat.ts';
 import {
   DISCUSSION_TABLE_IMG,
   GameMasterPortrait,
@@ -83,18 +80,8 @@ function useCountdown(phaseEndsAt: number | null, pausedRemainingMs: number | nu
 
 export function GameTableView({
   view,
-  micOn,
-  voiceStates,
-  micTestOn,
-  micLevel,
-  peerVolumes,
-  peerMuted,
-  onToggleMicTest,
-  onPeerVolume,
-  onPeerMute,
   narratorVoiceEnabled,
   narratorSpeaking,
-  onToggleMic,
   onToggleNarratorVoice,
   seerBanner,
   onClearSeerBanner,
@@ -117,18 +104,8 @@ export function GameTableView({
   onToggleMotion,
 }: {
   view: PlayerView;
-  micOn: boolean;
-  voiceStates: Record<string, VoicePeerState>;
-  micTestOn: boolean;
-  micLevel: number;
-  peerVolumes: Record<string, number>;
-  peerMuted: Record<string, boolean>;
-  onToggleMicTest: () => void;
-  onPeerVolume: (peerId: string, level: number) => void;
-  onPeerMute: (peerId: string) => void;
   narratorVoiceEnabled: boolean;
   narratorSpeaking: boolean;
-  onToggleMic: () => void;
   onToggleNarratorVoice: () => void;
   seerBanner: { targetName: string; isWolf: boolean; title?: string } | null;
   onClearSeerBanner: () => void;
@@ -166,12 +143,6 @@ export function GameTableView({
   const me = view.players.find((p) => p.id === view.myPlayerId);
   const myRoleDef = view.myRole ? ROLE_DEFINITIONS[view.myRole] : null;
   const isNight = view.phase === 'NIGHT' || view.phase === 'ROLE_REVEAL';
-  const canSpeak =
-    view.phase === 'GAME_OVER' ||
-    (Boolean(me?.alive) &&
-      (view.phase !== 'NIGHT' ||
-        view.allowedChannels.includes('wolf') ||
-        Boolean(view.myJailerTargetId)));
 
   useEffect(() => {
     soundEngine.setAmbientMode(isNight ? 'night' : 'day');
@@ -500,45 +471,6 @@ export function GameTableView({
           )}
           <button
             type="button"
-            onClick={onToggleMic}
-            disabled={!canSpeak}
-            title={
-              !canSpeak
-                ? 'Bạn chưa thể bật micro trong giai đoạn hiện tại'
-                : micOn
-                  ? 'Tắt micro của bạn'
-                  : 'Bật micro nói chuyện trong trận'
-            }
-            className={`flex cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-              micOn
-                ? 'border-[#D9B66F] bg-[#D9B66F]/22 text-[#F1EBDD]'
-                : 'border-[#F1EBDD]/20 bg-[#191E2F] text-[#F1EBDD]/82 hover:border-[#D9B66F]/65'
-            }`}
-          >
-            {micOn ? <Mic className="h-3.5 w-3.5 text-[#D9B66F]" /> : <MicOff className="h-3.5 w-3.5" />}
-            <span className="hidden sm:inline">{micOn ? 'Mic Bật' : 'Mic Tắt'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleMicTest}
-            className="flex cursor-pointer items-center gap-1.5 rounded-sm border border-[#F1EBDD]/20 bg-[#191E2F] px-2.5 py-1 text-xs font-semibold text-[#F1EBDD]/82"
-          >
-            <AudioLines className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{micTestOn ? 'Dừng Test' : 'Test Mic'}</span>
-          </button>
-          {micTestOn && (
-            <div className="flex h-7 w-20 items-center gap-1 rounded-sm border border-[#7564D8]/35 bg-[#0E1119] px-2">
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#252A3A]">
-                <div
-                  className="h-full rounded-full bg-[#D9B66F]"
-                  style={{ width: `${Math.round(micLevel * 100)}%` }}
-                />
-              </div>
-              <span className="text-[10px] tabular-nums text-[#D9B66F]">{Math.round(micLevel * 100)}%</span>
-            </div>
-          )}
-          <button
-            type="button"
             onClick={onToggleNarratorVoice}
             title={narratorVoiceEnabled ? 'Tắt giọng đọc quản trò nữ' : 'Bật giọng đọc quản trò nữ'}
             className={`flex cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 py-1 text-xs font-semibold transition-colors ${
@@ -646,9 +578,6 @@ export function GameTableView({
 
             {/* Orbiting Seats */}
             {view.players.map((p, idx) => {
-              const vState = voiceStates[p.id];
-              const isSpeaking = Boolean(vState?.speaking && p.alive);
-              const isMicLive = Boolean(vState?.micOn && !p.isBot && p.alive);
               return (
               <motion.button
                 key={p.id}
@@ -665,18 +594,7 @@ export function GameTableView({
                     avatarId={p.avatarId}
                     size={54}
                     dead={!p.alive}
-                    speaking={isSpeaking}
                   />
-                  {isMicLive && (
-                    <span
-                      title={isSpeaking ? 'Đang nói' : 'Mic đang bật'}
-                      className={`absolute -left-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full border border-[#10131C] ${
-                        isSpeaking ? 'bg-[#D9B66F] text-[#10131C]' : 'bg-[#7564D8] text-[#F1EBDD]'
-                      }`}
-                    >
-                      <Mic className="h-3 w-3" />
-                    </span>
-                  )}
                   {!p.alive && (
                     <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#B83D4B] text-[#F1EBDD]">
                       <Skull className="h-3.5 w-3.5" />
@@ -751,9 +669,6 @@ export function GameTableView({
             </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               {view.players.map((p) => {
-                const vState = voiceStates[p.id];
-                const isSpeaking = Boolean(vState?.speaking && p.alive);
-                const isMicLive = Boolean(vState?.micOn && !p.isBot && p.alive);
                 return (
                 <button
                   key={p.id}
@@ -766,17 +681,7 @@ export function GameTableView({
                       avatarId={p.avatarId}
                       size={38}
                       dead={!p.alive}
-                      speaking={isSpeaking}
                     />
-                    {isMicLive && (
-                      <span
-                        className={`absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-[#10131C] ${
-                          isSpeaking ? 'bg-[#D9B66F] text-[#10131C]' : 'bg-[#7564D8] text-[#F1EBDD]'
-                        }`}
-                      >
-                        <Mic className="h-2.5 w-2.5" />
-                      </span>
-                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-[#F1EBDD]">{p.name}</p>
@@ -799,37 +704,6 @@ export function GameTableView({
               })}
             </div>
           </div>
-
-          {view.players.some((player) => player.id !== view.myPlayerId && !player.isBot && voiceStates[player.id]?.micOn) && (
-            <div className="flex flex-wrap items-center gap-3 rounded-sm border border-[#D9B66F]/20 bg-[#121622]/85 px-3 py-2">
-              <span className="text-xs font-semibold text-[#D9B66F]">Âm lượng người chơi:</span>
-              {view.players
-                .filter((player) => player.id !== view.myPlayerId && !player.isBot && voiceStates[player.id]?.micOn)
-                .map((player) => (
-                  <div key={player.id} className="flex items-center gap-1.5">
-                    <span className="max-w-24 truncate text-xs text-[#F1EBDD]/75">{player.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => onPeerMute(player.id)}
-                      aria-label={peerMuted[player.id] ? `Bật tiếng ${player.name}` : `Tắt tiếng ${player.name}`}
-                      className="cursor-pointer text-[#F1EBDD]/65 hover:text-[#D9B66F]"
-                    >
-                      {peerMuted[player.id] ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-                    </button>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={peerMuted[player.id] ? 0 : (peerVolumes[player.id] ?? 1)}
-                      onChange={(event) => onPeerVolume(player.id, Number(event.target.value))}
-                      aria-label={`Âm lượng mic của ${player.name}`}
-                      className="h-1 w-16 cursor-pointer accent-[#D9B66F]"
-                    />
-                  </div>
-                ))}
-            </div>
-          )}
 
           {/* Active Action Banners (Night / Voting / Hunter) */}
           <AnimatePresence mode="wait">
@@ -1053,14 +927,14 @@ export function GameTableView({
                 className="flex flex-wrap items-center justify-between gap-4 rounded-sm border border-[#D9B66F] bg-[#24181F]/95 px-5 py-4 shadow-[0_0_32px_rgba(217,182,111,0.22)]"
               >
                 <div className="flex items-center gap-3.5">
-                  <PlayerAvatarBadge avatarId={view.verdict.nomineeAvatarId} size={50} speaking />
+                  <PlayerAvatarBadge avatarId={view.verdict.nomineeAvatarId} size={50} />
                   <div>
                     <p className="font-display text-sm font-bold uppercase tracking-wider text-[#D9B66F]">
                       10 giây phản biện cuối
                     </p>
                     <p className="mt-0.5 text-base font-semibold text-[#FBF7EE]">
                       {view.verdict.nomineeId === view.myPlayerId
-                        ? 'Lượt bạn biện minh! Hãy chat hoặc bật mic thuyết phục cả làng tha mạng!'
+                        ? 'Lượt bạn biện minh! Hãy chat thuyết phục cả làng tha mạng!'
                         : `Nhường 10 giây phản biện cho ${view.verdict.nomineeName}. Chuẩn bị chọn Sống hoặc Chết!`}
                     </p>
                   </div>

@@ -21,7 +21,6 @@ import {
   saveProfile,
   saveSession,
 } from './lib/socket.ts';
-import { voiceChat, type VoicePeerState } from './lib/voiceChat.ts';
 
 export default function App() {
   const [view, setView] = useState<PlayerView | null>(null);
@@ -44,12 +43,6 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(() => soundEngine.getVolume());
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [micOn, setMicOn] = useState(false);
-  const [micTestOn, setMicTestOn] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
-  const [peerVolumes, setPeerVolumes] = useState<Record<string, number>>({});
-  const [peerMuted, setPeerMuted] = useState<Record<string, boolean>>({});
-  const [voiceStates, setVoiceStates] = useState<Record<string, VoicePeerState>>({});
   const [narratorVoiceEnabled, setNarratorVoiceEnabled] = useState(() =>
     narratorVoice.isEnabled()
   );
@@ -76,28 +69,19 @@ export default function App() {
 
   useEffect(() => {
     narratorVoice.setMuted(muted);
-    voiceChat.setMuted(muted);
   }, [muted]);
 
   useEffect(() => {
     narratorVoice.setVolume(volume);
-    voiceChat.setVolume(volume);
   }, [volume]);
 
   useEffect(() => {
     const socket = getSocket();
-    voiceChat.configure(socket, {
-      onMicChange: setMicOn,
-      onError: showError,
-      onMicTestChange: setMicTestOn,
-      onMicLevel: setMicLevel,
-    });
 
     const handleConnect = () => {
       const saved = loadSession();
       if (saved) {
         socket.emit('room:reconnect', saved);
-        voiceChat.rejoinAfterReconnect();
       }
     };
 
@@ -105,33 +89,11 @@ export default function App() {
       saveSession(session);
       setEntryMode(null);
       setErrorBanner(null);
-      voiceChat.syncRoom(session.roomCode, session.playerId);
     };
 
     const handleState = (nextView: PlayerView) => {
       const prevPhase = prevPhaseRef.current;
       prevPhaseRef.current = nextView.phase;
-
-      voiceChat.syncRoom(nextView.roomCode, nextView.myPlayerId);
-
-      const me = nextView.players.find((p) => p.id === nextView.myPlayerId);
-      let voiceChannel: 'public' | 'wolf' | 'jailer' | 'muted';
-      if (!me?.alive && nextView.phase !== 'LOBBY' && nextView.phase !== 'GAME_OVER') {
-        voiceChannel = 'muted';
-      } else if (nextView.phase === 'NIGHT') {
-        if (nextView.myJailerTargetId) {
-          voiceChannel = 'jailer';
-        } else {
-          voiceChannel = nextView.allowedChannels.includes('wolf') ? 'wolf' : 'muted';
-        }
-      } else {
-        voiceChannel = 'public';
-      }
-      voiceChat.syncChannel(voiceChannel);
-
-      if (me && !me.alive && nextView.phase !== 'LOBBY' && nextView.phase !== 'GAME_OVER') {
-        voiceChat.forceMute();
-      }
 
       // Play atmospheric cues on phase transitions
       if (prevPhase && prevPhase !== nextView.phase) {
@@ -161,19 +123,13 @@ export default function App() {
       setView(nextView);
     };
 
-    const handleVoiceStates = (states: Record<string, VoicePeerState>) => {
-      setVoiceStates(states || {});
-    };
-
     const handleError = (payload: { message?: string }) => {
       showError(payload?.message || 'Đã xảy ra lỗi không xác định.');
     };
 
     const handleLeft = () => {
       saveSession(null);
-      voiceChat.leaveRoom();
       narratorVoice.stop();
-      setVoiceStates({});
       setView(null);
       prevPhaseRef.current = null;
       prevNarrationRef.current = '';
@@ -191,7 +147,6 @@ export default function App() {
     socket.on('connect', handleConnect);
     socket.on('room:session', handleSession);
     socket.on('room:state', handleState);
-    socket.on('room:voice_states', handleVoiceStates);
     socket.on('room:error', handleError);
     socket.on('room:left', handleLeft);
     socket.on('room:reconnect_failed', handleReconnectFailed);
@@ -213,7 +168,6 @@ export default function App() {
       socket.off('connect', handleConnect);
       socket.off('room:session', handleSession);
       socket.off('room:state', handleState);
-      socket.off('room:voice_states', handleVoiceStates);
       socket.off('room:error', handleError);
       socket.off('room:left', handleLeft);
       socket.off('room:reconnect_failed', handleReconnectFailed);
@@ -251,45 +205,10 @@ export default function App() {
   const handleLeaveRoom = () => {
     getSocket().emit('room:leave');
     saveSession(null);
-    voiceChat.leaveRoom();
     narratorVoice.stop();
-    setVoiceStates({});
     setView(null);
     prevPhaseRef.current = null;
     prevNarrationRef.current = '';
-  };
-
-  const handleToggleMic = () => {
-    narratorVoice.unlock();
-    const me = view?.players.find((p) => p.id === view.myPlayerId);
-    const canSpeak =
-      !view ||
-      view.phase === 'LOBBY' ||
-      view.phase === 'GAME_OVER' ||
-      (Boolean(me?.alive) &&
-        (view.phase !== 'NIGHT' || view.allowedChannels.includes('wolf') || Boolean(view.myJailerTargetId)));
-    void voiceChat.toggleMic(canSpeak);
-  };
-
-  const handleToggleMicTest = () => {
-    if (micTestOn) {
-      voiceChat.stopMicTest();
-    } else {
-      void voiceChat.startMicTest();
-    }
-  };
-
-  const handlePeerVolume = (peerId: string, level: number) => {
-    setPeerVolumes((previous) => ({ ...previous, [peerId]: level }));
-    voiceChat.setPeerVolume(peerId, level);
-  };
-
-  const handlePeerMute = (peerId: string) => {
-    setPeerMuted((previous) => {
-      const mutedForPeer = !previous[peerId];
-      voiceChat.setPeerMuted(peerId, mutedForPeer);
-      return { ...previous, [peerId]: mutedForPeer };
-    });
   };
 
   const handleToggleNarratorVoice = () => {
@@ -311,7 +230,6 @@ export default function App() {
     setMuted(next);
     soundEngine.setMuted(next);
     narratorVoice.setMuted(next);
-    voiceChat.setMuted(next);
     if (!next) {
       soundEngine.startAmbient();
       narratorVoice.unlock();
@@ -322,12 +240,10 @@ export default function App() {
     setVolume(nextVol);
     soundEngine.setVolume(nextVol);
     narratorVoice.setVolume(nextVol);
-    voiceChat.setVolume(nextVol);
     if (nextVol > 0 && muted) {
       setMuted(false);
       soundEngine.setMuted(false);
       narratorVoice.setMuted(false);
-      voiceChat.setMuted(false);
     }
     if (nextVol > 0) {
       soundEngine.startAmbient();
@@ -426,17 +342,7 @@ export default function App() {
           {view && view.phase === 'LOBBY' && (
             <LobbyView
               view={view}
-              micOn={micOn}
-              voiceStates={voiceStates}
-              micTestOn={micTestOn}
-              micLevel={micLevel}
-              peerVolumes={peerVolumes}
-              peerMuted={peerMuted}
-              onToggleMicTest={handleToggleMicTest}
-              onPeerVolume={handlePeerVolume}
-              onPeerMute={handlePeerMute}
               narratorVoiceEnabled={narratorVoiceEnabled}
-              onToggleMic={handleToggleMic}
               onToggleNarratorVoice={handleToggleNarratorVoice}
               onToggleReady={(ready) => getSocket().emit('lobby:ready', { ready })}
               onUpdateConfig={(config: Partial<RuleConfig>) =>
@@ -456,18 +362,8 @@ export default function App() {
           {view && view.phase !== 'LOBBY' && (
             <GameTableView
               view={view}
-              micOn={micOn}
-              voiceStates={voiceStates}
-              micTestOn={micTestOn}
-              micLevel={micLevel}
-              peerVolumes={peerVolumes}
-              peerMuted={peerMuted}
-              onToggleMicTest={handleToggleMicTest}
-              onPeerVolume={handlePeerVolume}
-              onPeerMute={handlePeerMute}
               narratorVoiceEnabled={narratorVoiceEnabled}
               narratorSpeaking={narratorSpeaking}
-              onToggleMic={handleToggleMic}
               onToggleNarratorVoice={handleToggleNarratorVoice}
               seerBanner={seerBanner}
               onClearSeerBanner={() => setSeerBanner(null)}

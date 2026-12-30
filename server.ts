@@ -7,7 +7,6 @@ import { Server } from 'socket.io';
 import { AuthStore } from './server/authStore.ts';
 import { GameManager } from './server/gameManager.ts';
 import { synthesizeNarrationSpeech } from './server/narrator.ts';
-import { createVoiceIceConfig } from './server/voiceIceConfig.ts';
 
 const configuredPort = process.env.PORT;
 const PORT = configuredPort === undefined ? 3000 : Number(configuredPort);
@@ -111,23 +110,6 @@ async function bootstrap() {
   };
   app.get('/health', healthCheck);
   app.get('/api/health', healthCheck);
-
-  app.get('/api/voice/ice-config', (req, res) => {
-    const ip = req.ip || 'unknown';
-    if (!allowTtsRequest(`voice-ice:${ip}`, 20)) {
-      res.setHeader('Retry-After', '30');
-      res.status(429).json({ error: 'Quá nhiều yêu cầu cấu hình voice.' });
-      return;
-    }
-
-    try {
-      res.setHeader('Cache-Control', 'no-store');
-      res.json(createVoiceIceConfig());
-    } catch (error) {
-      console.error('Voice ICE configuration failed:', error);
-      res.status(503).json({ error: 'Máy chủ voice chưa được cấu hình đúng.' });
-    }
-  });
 
   app.get('/api/rooms', (_req, res) => {
     res.json({ rooms: gameManager.getPublicRooms() });

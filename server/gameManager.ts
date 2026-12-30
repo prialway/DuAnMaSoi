@@ -35,7 +35,6 @@ import {
   enterNight,
   formatMatchHighlights,
   getActivePlayersForNightStep,
-  getVoiceChannel,
   makeId,
   resolveDayVote,
   resolveNight,
@@ -46,7 +45,6 @@ import {
   submitNightAction,
   submitVerdictVote,
   type NightActionPayload,
-  type VoiceChannel,
 } from './engine.ts';
 import { generateNarration } from './narrator.ts';
 
@@ -148,10 +146,7 @@ export class GameManager {
   private botTimers = new Map<string, NodeJS.Timeout[]>();
   private socketToPlayer = new Map<string, { roomCode: string; playerId: string }>();
   private playerToSocket = new Map<string, string>();
-  private voiceStates = new Map<string, Map<string, { micOn: boolean; speaking: boolean }>>();
-  private voiceChannels = new Map<string, Map<string, VoiceChannel>>();
   private rateLimits = new Map<string, number[]>();
-  private voiceSignalRateLimits = new Map<string, number[]>();
   private history: MatchRecord[] = [];
 
   constructor(io: Server, authStore: AuthStore) {
@@ -438,47 +433,7 @@ export class GameManager {
     }
   }
 
-  private broadcastVoiceStates(roomCode: string) {
-    const room = this.rooms.get(roomCode);
-    if (!room) return;
-    const map = this.voiceStates.get(roomCode);
-    for (const viewer of room.players) {
-      const socketId = this.playerToSocket.get(viewer.id);
-      if (!socketId) continue;
-      const channel = getVoiceChannel(room, viewer);
-      const payload: Record<string, { micOn: boolean; speaking: boolean }> = {};
-      if (map && channel !== 'muted') {
-        for (const peer of room.players) {
-          if (getVoiceChannel(room, peer) !== channel) continue;
-          const state = map.get(peer.id);
-          if (state) payload[peer.id] = state;
-        }
-      }
-      this.io.to(socketId).emit('room:voice_states', payload);
-    }
-  }
-
-  private enforceDeadVoiceMutes(room: RoomState) {
-    if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') return;
-    const map = this.voiceStates.get(room.roomCode);
-    if (!map) return;
-    let changed = false;
-    for (const p of room.players) {
-      if (!p.alive) {
-        const cur = map.get(p.id);
-        if (cur && (cur.micOn || cur.speaking)) {
-          map.set(p.id, { micOn: false, speaking: false });
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      this.broadcastVoiceStates(room.roomCode);
-    }
-  }
-
   private broadcastRoom(room: RoomState) {
-    this.enforceDeadVoiceMutes(room);
     for (const player of room.players) {
       const sockId = this.playerToSocket.get(player.id);
       if (!sockId) continue;
@@ -880,29 +835,11 @@ export class GameManager {
     }
     player.connected = false;
 
-    const vMap = this.voiceStates.get(room.roomCode);
-    if (vMap) {
-      vMap.delete(player.id);
-      this.broadcastVoiceStates(room.roomCode);
-    }
-    const channelMap = this.voiceChannels.get(room.roomCode);
-    const previousChannel = channelMap?.get(player.id);
-    channelMap?.delete(player.id);
-    if (channelMap && previousChannel && previousChannel !== 'muted') {
-      for (const peer of room.players) {
-        if (peer.id === player.id || channelMap.get(peer.id) !== previousChannel) continue;
-        const peerSocketId = this.playerToSocket.get(peer.id);
-        if (peerSocketId) this.io.to(peerSocketId).emit('voice:peer_left', { playerId: player.id });
-      }
-    }
-
     if (explicitLeave && room.phase === 'LOBBY') {
       room.players = room.players.filter((p) => p.id !== player.id);
       if (room.players.every((p) => p.isBot)) {
         this.clearTimer(room.roomCode);
         this.clearBotTimers(room.roomCode);
-        this.voiceStates.delete(room.roomCode);
-        this.voiceChannels.delete(room.roomCode);
         this.rooms.delete(room.roomCode);
         return;
       }
@@ -919,8 +856,6 @@ export class GameManager {
         if (latest && latest.players.every((p) => p.isBot || !p.connected)) {
           this.clearTimer(room.roomCode);
           this.clearBotTimers(room.roomCode);
-          this.voiceStates.delete(room.roomCode);
-          this.voiceChannels.delete(room.roomCode);
           this.rooms.delete(room.roomCode);
         }
       }, 15 * 60 * 1000);
@@ -1370,95 +1305,8 @@ export class GameManager {
       this.broadcastRoom(ctx.room);
     });
 
-    socket.on('voice:join', () => {
-      if (!this.checkRateLimit(socket.id, 6)) return;
-      const ctx = this.getSessionPlayer(socket);
-      if (!ctx) return;
-      const { room, player } = ctx;
-      const myChannel = getVoiceChannel(room, player);
-      const channelMap = this.voiceChannels.get(room.roomCode) ?? new Map<string, VoiceChannel>();
-      const previousChannel = channelMap.get(player.id);
-      if (previousChannel && previousChannel !== myChannel && previousChannel !== 'muted') {
-        for (const peer of room.players) {
-          if (peer.id === player.id || channelMap.get(peer.id) !== previousChannel) continue;
-          const peerSocketId = this.playerToSocket.get(peer.id);
-          if (peerSocketId) this.io.to(peerSocketId).emit('voice:peer_left', { playerId: player.id });
-        }
-      }
-      channelMap.set(player.id, myChannel);
-      this.voiceChannels.set(room.roomCode, channelMap);
-      const map = this.voiceStates.get(room.roomCode) ?? new Map();
-      if (myChannel === 'muted') {
-        map.set(player.id, { micOn: false, speaking: false });
-      } else if (!map.has(player.id)) {
-        map.set(player.id, { micOn: false, speaking: false });
-      }
-      this.voiceStates.set(room.roomCode, map);
-      if (myChannel !== 'muted') {
-        for (const peer of room.players) {
-          if (
-            peer.id === player.id ||
-            peer.isBot ||
-            !peer.connected ||
-            channelMap.get(peer.id) !== myChannel ||
-            getVoiceChannel(room, peer) !== myChannel
-          ) {
-            continue;
-          }
-          const peerSocketId = this.playerToSocket.get(peer.id);
-          if (!peerSocketId) continue;
-          socket.emit('voice:peer_joined', { playerId: peer.id });
-          this.io.to(peerSocketId).emit('voice:peer_joined', { playerId: player.id });
-        }
-      }
-      this.broadcastVoiceStates(room.roomCode);
-    });
-
-    socket.on('voice:state', (payload: { micOn?: boolean; speaking?: boolean }) => {
-      if (!this.checkRateLimit(socket.id, 18)) return;
-      const ctx = this.getSessionPlayer(socket);
-      if (!ctx) return;
-      const { room, player } = ctx;
-      const channel = getVoiceChannel(room, player);
-      const channelAllowed = channel !== 'muted';
-      const micOn = channelAllowed && Boolean(payload?.micOn);
-      const speaking = channelAllowed && micOn && Boolean(payload?.speaking);
-      const map = this.voiceStates.get(room.roomCode) ?? new Map();
-      const prev = map.get(player.id);
-      if (!prev || prev.micOn !== micOn || prev.speaking !== speaking) {
-        map.set(player.id, { micOn, speaking });
-        this.voiceStates.set(room.roomCode, map);
-        this.broadcastVoiceStates(room.roomCode);
-      }
-    });
-
-    socket.on(
-      'voice:signal',
-      (payload: { toPlayerId?: string; signal?: { type?: string; sdp?: string; candidate?: unknown } }) => {
-        if (!this.checkRateLimit(socket.id, 120, this.voiceSignalRateLimits)) return;
-        const ctx = this.getSessionPlayer(socket);
-        if (!ctx) return;
-        const toPlayerId = sanitizeText(payload?.toPlayerId, 64);
-        if (!toPlayerId || toPlayerId === ctx.player.id || !payload?.signal) return;
-        const target = ctx.room.players.find((p) => p.id === toPlayerId && !p.isBot);
-        if (!target) return;
-        const senderChannel = getVoiceChannel(ctx.room, ctx.player);
-        if (senderChannel === 'muted' || senderChannel !== getVoiceChannel(ctx.room, target)) return;
-        const targetSockId = this.playerToSocket.get(target.id);
-        if (!targetSockId) return;
-        // Reject oversized signaling blobs
-        const rawLen = JSON.stringify(payload.signal).length;
-        if (rawLen > 32_000) return;
-        this.io.to(targetSockId).emit('voice:signal', {
-          fromPlayerId: ctx.player.id,
-          signal: payload.signal,
-        });
-      }
-    );
-
     socket.on('disconnect', () => {
       this.rateLimits.delete(socket.id);
-      this.voiceSignalRateLimits.delete(socket.id);
       this.detachAndRemoveIfLobby(socket, false);
     });
   }

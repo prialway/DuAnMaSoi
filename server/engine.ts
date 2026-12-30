@@ -1640,24 +1640,6 @@ export function canSendChatMessage(room: RoomState, player: PlayerState | undefi
   return { ok: true };
 }
 
-export type VoiceChannel = 'public' | 'wolf' | 'jailer' | 'muted';
-
-export function getVoiceChannel(room: RoomState, player: PlayerState | undefined): VoiceChannel {
-  if (!player) return 'muted';
-  if (room.phase === 'LOBBY' || room.phase === 'GAME_OVER') return 'public';
-  if (!player.alive) return 'muted';
-  if (room.phase === 'NIGHT') {
-    if (
-      room.nightActions.jailerTarget &&
-      (player.role === 'jailer' || player.id === room.nightActions.jailerTarget)
-    ) {
-      return 'jailer';
-    }
-    return isWolfPackMember(player.role) ? 'wolf' : 'muted';
-  }
-  return 'public';
-}
-
 export function buildPlayerView(room: RoomState, viewerId: string): PlayerView {
   const viewer = room.players.find((p) => p.id === viewerId);
   const viewerIsWolf = viewer ? isWolfPackMember(viewer.role) : false;
@@ -1831,7 +1813,7 @@ export function buildPlayerView(room: RoomState, viewerId: string): PlayerView {
           break;
         case 'JAILER':
           base.title = 'Kẻ cầm tù tra hỏi';
-          base.instruction = 'Chọn 1 tù nhân để mở kênh voice riêng. Bạn có thể bắn họ một lần duy nhất trong trận.';
+          base.instruction = 'Chọn 1 tù nhân để tra hỏi. Bạn có thể bắn họ một lần duy nhất trong trận.';
           base.jailerShotAvailable = !viewer.jailerShotUsed;
           break;
         case 'WITCH': {

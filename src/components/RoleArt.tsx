@@ -410,28 +410,22 @@ export function PlayerAvatarBadge({
   avatarId,
   size = 48,
   dead = false,
-  speaking = false,
   className = '',
 }: {
   avatarId: string;
   size?: number;
   dead?: boolean;
-  speaking?: boolean;
   className?: string;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const uploaded = isUploadedAvatar(avatarId) && !imgFailed;
   const preset = AVATAR_PRESETS.find((a) => a.id === avatarId) ?? AVATAR_PRESETS[0];
 
-  const ringClass = speaking
-    ? 'border-[#D9B66F] ring-2 ring-[#D9B66F]/75 shadow-[0_0_16px_rgba(217,182,111,0.55)]'
-    : 'border-[#D9B66F]/40 shadow-inner';
-
   if (uploaded) {
     return (
       <div
         style={{ width: size, height: size }}
-        className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border bg-[#10131C] ${ringClass} ${
+        className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D9B66F]/40 bg-[#10131C] shadow-inner ${
           dead ? 'grayscale opacity-55' : ''
         } ${className}`}
       >
@@ -448,7 +442,7 @@ export function PlayerAvatarBadge({
   return (
     <div
       style={{ width: size, height: size, backgroundColor: preset.primaryHex }}
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border ${ringClass} ${
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#D9B66F]/40 shadow-inner ${
         dead ? 'grayscale opacity-55' : ''
       } ${className}`}
       title={preset.label}
