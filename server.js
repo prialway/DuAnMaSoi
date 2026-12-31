@@ -1471,6 +1471,14 @@ function submitNightAction(room, playerId, payload, rng = Math.random) {
     if (!payload.targetId || !eligible.includes(payload.targetId)) {
       return { ok: false, error: "M\u1EE5c ti\xEAu c\u1EA7m t\xF9 kh\xF4ng h\u1EE3p l\u1EC7." };
     }
+    const isDecision = payload.jailerDecision === true || payload.shoot !== void 0;
+    if (!isDecision) {
+      room.nightActions.jailerTarget = payload.targetId;
+      return { ok: true, stepCompleted: false };
+    }
+    if (room.nightActions.jailerTarget !== payload.targetId) {
+      return { ok: false, error: "B\u1EA1n ph\u1EA3i c\u1EA7m t\xF9 m\u1EE5c ti\xEAu tr\u01B0\u1EDBc khi tra h\u1ECFi." };
+    }
     const shouldShoot = payload.shoot === true;
     if (shouldShoot && player.jailerShotUsed) {
       return { ok: false, error: "B\u1EA1n \u0111\xE3 d\xF9ng ph\xE1t s\xFAng duy nh\u1EA5t c\u1EE7a K\u1EBB c\u1EA7m t\xF9." };
@@ -3417,6 +3425,7 @@ var GameManager = class {
     this.clearTimer(room.roomCode);
     room.phaseEndsAt = Date.now() + durationMs;
     room.pausedRemainingMs = null;
+    this.broadcastRoom(room);
     const handle = setTimeout(() => {
       if (room.paused) return;
       room.phaseEndsAt = null;

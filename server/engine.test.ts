@@ -137,6 +137,34 @@ test('Jailer shot resolves without a Serial Killer action and is one-use', () =>
   assert.ok(result.reports.some((report) => report.playerId === target.id && report.cause === 'JAILER_SHOT'));
 });
 
+test('Jailer must jail and interrogate before choosing to shoot', () => {
+  const jailer = makePlayer('p1', 'Kẻ cầm tù', 'jailer');
+  const target = makePlayer('p2', 'Tù nhân', 'villager');
+  const room = makeRoom([jailer, target, makePlayer('p3', 'Dân', 'villager')]);
+  room.nightStep = 'JAILER';
+  room.nightQueue = ['JAILER'];
+
+  assert.equal(
+    submitNightAction(room, jailer.id, { action: 'jailer', targetId: target.id }).ok,
+    true
+  );
+  assert.equal(room.nightActions.jailerTarget, target.id);
+  assert.equal(jailer.jailerShotUsed, false);
+  assert.equal(room.nightActions.stepSubmittedBy[jailer.id], undefined);
+
+  assert.equal(
+    submitNightAction(room, jailer.id, {
+      action: 'jailer',
+      targetId: target.id,
+      shoot: true,
+      jailerDecision: true,
+    }).ok,
+    true
+  );
+  assert.equal(jailer.jailerShotUsed, true);
+  assert.equal(room.nightActions.stepSubmittedBy[jailer.id], true);
+});
+
 test('Jailer and prisoner can use a private text channel only during the jail night', () => {
   const jailer = makePlayer('p1', 'Kẻ cầm tù', 'jailer');
   const prisoner = makePlayer('p2', 'Tù nhân', 'werewolf');

@@ -134,7 +134,6 @@ export function GameTableView({
   const [selectedTargets, setSelectedTargets] = useState<string[]>([]);
   const [witchSaveChoice, setWitchSaveChoice] = useState(false);
   const [witchPoisonTarget, setWitchPoisonTarget] = useState<string | null>(null);
-  const [jailerShootChoice, setJailerShootChoice] = useState(false);
   const [chatChannel, setChatChannel] = useState<ChatChannel>('public');
   const [chatInput, setChatInput] = useState('');
   const [micOn, setMicOn] = useState(false);
@@ -157,7 +156,6 @@ export function GameTableView({
     setSelectedTargets([]);
     setWitchSaveChoice(false);
     setWitchPoisonTarget(null);
-    setJailerShootChoice(false);
   }, [view.phase, view.nightStep, view.dayNumber]);
 
   // Flip role card automatically after brief suspense on ROLE_REVEAL
@@ -351,7 +349,7 @@ export function GameTableView({
       }
     } else if (step === 'JAILER') {
       if (selectedTargets[0]) {
-        onNightAction({ action: 'jailer', targetId: selectedTargets[0], shoot: jailerShootChoice });
+          onNightAction({ action: 'jailer', targetId: selectedTargets[0] });
       }
     } else if (step === 'WITCH') {
       onNightAction({
@@ -785,18 +783,44 @@ export function GameTableView({
                     </div>
                   )}
                   {view.nightPrompt.step === 'JAILER' && (
-                    <button
-                      type="button"
-                      disabled={!view.nightPrompt.jailerShotAvailable}
-                      onClick={() => setJailerShootChoice((choice) => !choice)}
-                      className={`cursor-pointer rounded-sm border px-3.5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
-                        jailerShootChoice
-                          ? 'border-[#B83D4B] bg-[#B83D4B]/25 text-[#F4B4BC]'
-                          : 'border-[#F1EBDD]/25 bg-[#0E111A] text-[#F1EBDD]'
-                      }`}
-                    >
-                      {jailerShootChoice ? 'Bắn mục tiêu đêm nay' : 'Cầm tù, không bắn'}
-                    </button>
+                    view.myJailerTargetId ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-[#F1EBDD]/75">
+                          Đang tra hỏi: {view.players.find((p) => p.id === view.myJailerTargetId)?.name ?? 'Tù nhân'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onNightAction({
+                              action: 'jailer',
+                              targetId: view.myJailerTargetId!,
+                              shoot: false,
+                              jailerDecision: true,
+                            })
+                          }
+                          className="cursor-pointer rounded-sm border border-[#F1EBDD]/25 bg-[#0E111A] px-3.5 py-2 text-xs font-semibold text-[#F1EBDD] hover:border-[#D9B66F]"
+                        >
+                          Không bắn
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!view.nightPrompt.jailerShotAvailable}
+                          onClick={() =>
+                            onNightAction({
+                              action: 'jailer',
+                              targetId: view.myJailerTargetId!,
+                              shoot: true,
+                              jailerDecision: true,
+                            })
+                          }
+                          className="cursor-pointer rounded-sm border border-[#B83D4B] bg-[#B83D4B]/25 px-3.5 py-2 text-xs font-semibold text-[#F4B4BC] disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          Bắn tù nhân
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-[#F1EBDD]/65">Chọn người để cầm tù và tra hỏi riêng</span>
+                    )
                   )}
                 </div>
 
@@ -854,7 +878,8 @@ export function GameTableView({
 
                 {view.nightPrompt.step !== 'LITTLE_GIRL' &&
                   view.nightPrompt.step !== 'WITCH' &&
-                  view.nightPrompt.step !== 'ALPHA_WOLF' && (
+                  view.nightPrompt.step !== 'ALPHA_WOLF' &&
+                  !(view.nightPrompt.step === 'JAILER' && view.myJailerTargetId) && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                       <p className="text-xs text-[#D9B66F]">
                         {selectedTargets.length > 0

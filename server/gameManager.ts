@@ -411,6 +411,7 @@ export class GameManager {
     this.clearTimer(room.roomCode);
     room.phaseEndsAt = Date.now() + durationMs;
     room.pausedRemainingMs = null;
+    this.broadcastRoom(room);
     const handle = setTimeout(() => {
       if (room.paused) return;
       room.phaseEndsAt = null;

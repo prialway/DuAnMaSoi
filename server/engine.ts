@@ -472,6 +472,7 @@ export interface NightActionPayload {
   poisonTargetId?: string | null;
   peek?: boolean;
   shoot?: boolean;
+  jailerDecision?: boolean;
 }
 
 export function submitNightAction(
@@ -532,6 +533,20 @@ export function submitNightAction(
   } else if (step === 'JAILER') {
     if (!payload.targetId || !eligible.includes(payload.targetId)) {
       return { ok: false, error: 'Mục tiêu cầm tù không hợp lệ.' };
+    }
+    const isDecision = payload.jailerDecision === true || payload.shoot !== undefined;
+    if (!isDecision) {
+      room.nightActions.jailerTarget = payload.targetId;
+      return { ok: true, stepCompleted: false };
+    }
+    if (
+      room.nightActions.jailerTarget !== payload.targetId &&
+      payload.jailerDecision === true
+    ) {
+      return { ok: false, error: 'Bạn phải cầm tù mục tiêu trước khi tra hỏi.' };
+    }
+    if (room.nightActions.jailerTarget !== payload.targetId) {
+      room.nightActions.jailerTarget = payload.targetId;
     }
     const shouldShoot = payload.shoot === true;
     if (shouldShoot && player.jailerShotUsed) {
