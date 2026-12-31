@@ -6,6 +6,7 @@ import {
   advanceNightStep,
   buildPlayerView,
   canSendChatMessage,
+  canUseVoiceChannel,
   checkWinCondition,
   createEmptyDayVotes,
   createEmptyNightActions,
@@ -159,6 +160,9 @@ test('Jailer and prisoner can use a private text channel only during the jail ni
   assert.equal(canSendChatMessage(room, prisoner, 'jailer').ok, true);
   assert.equal(canSendChatMessage(room, outsider, 'jailer').ok, false);
   assert.equal(canSendChatMessage(room, prisoner, 'wolf').ok, false);
+  assert.equal(canUseVoiceChannel(room, jailer, 'jailer'), true);
+  assert.equal(canUseVoiceChannel(room, prisoner, 'jailer'), true);
+  assert.equal(canUseVoiceChannel(room, outsider, 'jailer'), false);
   assert.ok(buildPlayerView(room, prisoner.id).chat.some((message) => message.id === 'jailer-message'));
   assert.ok(!buildPlayerView(room, outsider.id).chat.some((message) => message.id === 'jailer-message'));
 

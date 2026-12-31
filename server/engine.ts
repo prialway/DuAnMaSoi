@@ -1586,6 +1586,13 @@ export function getAllowedChannels(room: RoomState, viewer: PlayerState | undefi
   return channels;
 }
 
+export function canUseVoiceChannel(room: RoomState, player: PlayerState | undefined, channel: 'public' | 'wolf' | 'jailer'): boolean {
+  if (!player?.alive) return false;
+  if (channel === 'public') return getAllowedChannels(room, player).includes('public');
+  if (channel === 'wolf') return canSendChatMessage(room, player, 'wolf').ok;
+  return canSendChatMessage(room, player, 'jailer').ok;
+}
+
 export function canSendChatMessage(room: RoomState, player: PlayerState | undefined, channel: ChatChannel): { ok: boolean; error?: string } {
   if (!player) return { ok: false, error: 'Không tìm thấy người chơi.' };
   if (channel === 'narrator') {

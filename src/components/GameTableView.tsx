@@ -7,6 +7,8 @@ import {
   Gavel,
   Heart,
   HeartHandshake,
+  Mic,
+  MicOff,
   Moon,
   Music,
   Pause,
@@ -30,6 +32,7 @@ import {
 } from '../../shared/roles.ts';
 import type { ChatChannel, PlayerView, PlayerViewPlayer, VerdictChoice } from '../../shared/types.ts';
 import { soundEngine } from '../lib/audio.ts';
+import { voiceChat } from '../lib/voiceChat.ts';
 import {
   DISCUSSION_TABLE_IMG,
   GameMasterPortrait,
@@ -134,6 +137,7 @@ export function GameTableView({
   const [jailerShootChoice, setJailerShootChoice] = useState(false);
   const [chatChannel, setChatChannel] = useState<ChatChannel>('public');
   const [chatInput, setChatInput] = useState('');
+  const [micOn, setMicOn] = useState(false);
   const [roleFlipped, setRoleFlipped] = useState(false);
   const [summaryTab, setSummaryTab] = useState<'players' | 'nights' | 'votes'>('players');
   const [gameOverSummaryOpen, setGameOverSummaryOpen] = useState(view.phase === 'GAME_OVER');
@@ -179,6 +183,22 @@ export function GameTableView({
       setChatChannel(view.allowedChannels[0] ?? 'public');
     }
   }, [view.allowedChannels, chatChannel]);
+
+  useEffect(() => {
+    if (chatChannel === 'public' || chatChannel === 'wolf' || chatChannel === 'jailer') {
+      voiceChat.syncChannel(chatChannel);
+    } else {
+      setMicOn(false);
+      voiceChat.syncChannel('muted');
+    }
+  }, [chatChannel]);
+
+  useEffect(() => {
+    if (view.phase !== 'NIGHT') {
+      setMicOn(false);
+      voiceChat.forceMute();
+    }
+  }, [view.phase]);
 
   const visibleMessages = useMemo(
     () => view.chat.filter((m) => m.channel === chatChannel),
@@ -1094,19 +1114,37 @@ export function GameTableView({
                     </button>
                   ))}
               </div>
-              <span className="text-[11px] text-[#F1EBDD]/50">
-                {canSendInCurrentChannel
-                  ? view.phase === 'DEFENSE'
-                    ? 'Đang trong 10s phản biện của bạn!'
-                    : 'Có thể gửi tin nhắn'
-                  : chatChannel === 'narrator'
-                    ? 'Chỉ đọc'
-                    : !me?.alive && chatChannel === 'public'
-                      ? 'Người chết chỉ dùng kênh Linh hồn'
-                      : view.phase === 'DEFENSE' && view.verdict
-                        ? `Nhường 10s phản biện cho ${view.verdict.nomineeName}`
-                        : 'Kênh tạm khóa trong pha này'}
-              </span>
+              <div className="flex items-center gap-2">
+                {view.phase === 'NIGHT' && (chatChannel === 'public' || chatChannel === 'wolf' || chatChannel === 'jailer') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void voiceChat.toggleMic(true).then(setMicOn);
+                    }}
+                    className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+                      micOn
+                        ? 'border-[#D9B66F] bg-[#D9B66F]/20 text-[#F1EBDD]'
+                        : 'border-[#F1EBDD]/15 text-[#F1EBDD]/55 hover:text-[#F1EBDD]'
+                    }`}
+                    title={micOn ? 'Tắt micro' : 'Bật micro'}
+                  >
+                    {micOn ? <Mic size={14} /> : <MicOff size={14} />}
+                  </button>
+                )}
+                <span className="text-[11px] text-[#F1EBDD]/50">
+                  {canSendInCurrentChannel
+                    ? view.phase === 'DEFENSE'
+                      ? 'Đang trong 10s phản biện của bạn!'
+                      : 'Có thể gửi tin nhắn'
+                    : chatChannel === 'narrator'
+                      ? 'Chỉ đọc'
+                      : !me?.alive && chatChannel === 'public'
+                        ? 'Người chết chỉ dùng kênh Linh hồn'
+                        : view.phase === 'DEFENSE' && view.verdict
+                          ? `Nhường 10s phản biện cho ${view.verdict.nomineeName}`
+                          : 'Kênh tạm khóa trong pha này'}
+                </span>
+              </div>
             </div>
 
             <div className="gothic-scroll flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-base">

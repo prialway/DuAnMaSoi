@@ -28,6 +28,7 @@ import {
   advanceNightStep,
   buildPlayerView,
   canSendChatMessage,
+  canUseVoiceChannel,
   checkWinCondition,
   createEmptyDayVotes,
   createEmptyNightActions,
@@ -146,6 +147,7 @@ export class GameManager {
   private botTimers = new Map<string, NodeJS.Timeout[]>();
   private socketToPlayer = new Map<string, { roomCode: string; playerId: string }>();
   private playerToSocket = new Map<string, string>();
+  private voiceChannelByPlayer = new Map<string, 'public' | 'wolf' | 'jailer' | 'muted'>();
   private rateLimits = new Map<string, number[]>();
   private history: MatchRecord[] = [];
 
@@ -810,6 +812,23 @@ export class GameManager {
     return { room, player };
   }
 
+  private leaveVoiceChannel(playerId: string) {
+    const channel = this.voiceChannelByPlayer.get(playerId);
+    if (!channel) return;
+    this.voiceChannelByPlayer.delete(playerId);
+    const leftSocketId = this.playerToSocket.get(playerId);
+    for (const [otherId, otherChannel] of this.voiceChannelByPlayer.entries()) {
+      if (otherChannel !== channel) continue;
+      const otherSocketId = this.playerToSocket.get(otherId);
+      if (otherSocketId) {
+        this.io.sockets.sockets.get(otherSocketId)?.emit('voice:peer_left', { playerId });
+      }
+    }
+    if (leftSocketId) {
+      this.io.sockets.sockets.get(leftSocketId)?.emit('voice:peer_left', { playerId });
+    }
+  }
+
   private attachSocket(socket: Socket, room: RoomState, player: PlayerState) {
     const prevSocket = this.playerToSocket.get(player.id);
     if (prevSocket && prevSocket !== socket.id) {
@@ -1004,6 +1023,8 @@ export class GameManager {
     );
 
     socket.on('room:leave', () => {
+      const current = this.getSessionPlayer(socket);
+      if (current) this.leaveVoiceChannel(current.player.id);
       this.detachAndRemoveIfLobby(socket, true);
       socket.emit('room:left');
     });
@@ -1305,8 +1326,77 @@ export class GameManager {
       this.broadcastRoom(ctx.room);
     });
 
+    socket.on('voice:join', (payload: { channel?: string }) => {
+      const ctx = this.getSessionPlayer(socket);
+      if (!ctx) return;
+      const channel =
+        payload?.channel === 'wolf' || payload?.channel === 'jailer' || payload?.channel === 'muted'
+          ? payload.channel
+          : 'public';
+
+      if (channel === 'muted') {
+        this.leaveVoiceChannel(ctx.player.id);
+        this.voiceChannelByPlayer.set(ctx.player.id, 'muted');
+        return;
+      }
+
+      if (!canUseVoiceChannel(
+        ctx.room,
+        ctx.player,
+        channel
+      )) {
+        this.leaveVoiceChannel(ctx.player.id);
+        this.voiceChannelByPlayer.set(ctx.player.id, 'muted');
+        return;
+      }
+
+      this.leaveVoiceChannel(ctx.player.id);
+      this.voiceChannelByPlayer.set(ctx.player.id, channel);
+
+      for (const player of ctx.room.players) {
+        if (player.id === ctx.player.id || player.isBot || !player.connected) continue;
+        if (this.voiceChannelByPlayer.get(player.id) !== channel) continue;
+        if (!canUseVoiceChannel(ctx.room, player, channel)) continue;
+        const peerSocketId = this.playerToSocket.get(player.id);
+        if (!peerSocketId) continue;
+        socket.emit('voice:peer_joined', { playerId: player.id });
+        this.io.sockets.sockets.get(peerSocketId)?.emit('voice:peer_joined', {
+          playerId: ctx.player.id,
+        });
+      }
+    });
+
+    socket.on('voice:state', (payload: { micOn?: boolean; speaking?: boolean }) => {
+      if (!this.checkRateLimit(socket.id, 20)) return;
+      const ctx = this.getSessionPlayer(socket);
+      if (!ctx) return;
+      void payload;
+    });
+
+    socket.on('voice:signal', (payload: {
+      toPlayerId?: string;
+      signal?: unknown;
+    }) => {
+      if (!this.checkRateLimit(socket.id, 40)) return;
+      const ctx = this.getSessionPlayer(socket);
+      if (!ctx || !payload?.toPlayerId || !payload.signal) return;
+      const fromChannel = this.voiceChannelByPlayer.get(ctx.player.id);
+      if (!fromChannel || fromChannel === 'muted') return;
+      if (this.voiceChannelByPlayer.get(payload.toPlayerId) !== fromChannel) return;
+      const target = ctx.room.players.find((player) => player.id === payload.toPlayerId);
+      if (!target || !canUseVoiceChannel(ctx.room, target, fromChannel)) return;
+      const targetSocketId = this.playerToSocket.get(target.id);
+      if (!targetSocketId) return;
+      this.io.sockets.sockets.get(targetSocketId)?.emit('voice:signal', {
+        fromPlayerId: ctx.player.id,
+        signal: payload.signal,
+      });
+    });
+
     socket.on('disconnect', () => {
       this.rateLimits.delete(socket.id);
+      const ctx = this.getSessionPlayer(socket);
+      if (ctx) this.leaveVoiceChannel(ctx.player.id);
       this.detachAndRemoveIfLobby(socket, false);
     });
   }

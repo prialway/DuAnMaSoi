@@ -249,14 +249,14 @@ var ROLE_DEFINITIONS = {
     englishName: "Seer",
     faction: "VILLAGE",
     factionLabel: "Phe D\xE2n l\xE0ng",
-    shortDesc: "M\u1ED7i \u0111\xEAm soi m\u1ED9t ng\u01B0\u1EDDi ch\u01A1i \u0111\u1EC3 bi\u1EBFt ng\u01B0\u1EDDi \u0111\xF3 c\xF3 ph\u1EA3i Ma s\xF3i hay kh\xF4ng.",
-    abilityDesc: "Ch\u1ECDn m\u1ED9t ng\u01B0\u1EDDi c\xF2n s\u1ED1ng m\u1ED7i \u0111\xEAm. M\xE1y ch\u1EE7 tr\u1EA3 v\u1EC1 k\u1EBFt qu\u1EA3 b\xED m\u1EADt: thu\u1ED9c nh\xF3m Ma s\xF3i hay v\xF4 t\u1ED9i.",
+    shortDesc: "M\u1ED7i \u0111\xEAm soi m\u1ED9t ng\u01B0\u1EDDi ch\u01A1i \u0111\u1EC3 bi\u1EBFt ng\u01B0\u1EDDi \u0111\xF3 thu\u1ED9c phe D\xE2n hay phe kh\xE1c.",
+    abilityDesc: "Ch\u1ECDn m\u1ED9t ng\u01B0\u1EDDi c\xF2n s\u1ED1ng m\u1ED7i \u0111\xEAm. K\u1EBFt qu\u1EA3 ch\u1EC9 cho bi\u1EBFt m\u1EE5c ti\xEAu thu\u1ED9c phe D\xE2n (xanh) hay phe kh\xE1c (\u0111\u1ECF), kh\xF4ng ti\u1EBFt l\u1ED9 vai tr\xF2.",
     triggerCondition: "G\u1ECDi m\u1ED7i \u0111\xEAm khi c\xF2n s\u1ED1ng v\xE0 n\u0103ng l\u1EF1c D\xE2n ch\u01B0a b\u1ECB phong \u1EA5n.",
     actionTiming: "Ban \u0111\xEAm (\u01AFu ti\xEAn cao)",
     usesLimit: "1 l\u1EA7n / \u0111\xEAm",
     validTargets: "1 ng\u01B0\u1EDDi ch\u01A1i c\xF2n s\u1ED1ng kh\xE1c",
     failCondition: "Kh\xF4ng th\u1EC3 soi ng\u01B0\u1EDDi \u0111\xE3 ch\u1EBFt ho\u1EB7c ch\xEDnh m\xECnh.",
-    interactions: "S\xF3i nguy\u1EC1n ch\u01B0a h\xF3a s\xF3i hi\u1EC3n th\u1ECB v\xF4 t\u1ED9i. Ng\u01B0\u1EDDi \u0111\xE3 b\u1ECB S\xF3i \u0111\u1EA7u \u0111\xE0n nhi\u1EC5m tr\xF9ng hi\u1EC3n th\u1ECB l\xE0 Ma s\xF3i.",
+    interactions: "Phe S\xF3i v\xE0 phe th\u1EE9 ba hi\u1EC3n th\u1ECB \u0111\u1ECF. S\xF3i nguy\u1EC1n ch\u01B0a h\xF3a s\xF3i v\u1EABn thu\u1ED9c phe D\xE2n; ng\u01B0\u1EDDi \u0111\xE3 b\u1ECB S\xF3i \u0111\u1EA7u \u0111\xE0n nhi\u1EC5m tr\xF9ng hi\u1EC3n th\u1ECB \u0111\u1ECF.",
     winCondition: "Phe D\xE2n l\xE0ng chi\u1EBFn th\u1EAFng.",
     usageTip: "Gi\u1EEF k\xEDn danh t\xEDnh trong nh\u1EEFng \u0111\xEAm \u0111\u1EA7u tr\u1EEB khi ph\xE1t hi\u1EC7n m\u1EE5c ti\xEAu nguy hi\u1EC3m.",
     appearsAsWolfToSeer: false,
@@ -1181,7 +1181,7 @@ function isWolfPackMember(role) {
 }
 function appearsAsWolfToSeer(role) {
   if (!role) return false;
-  return ROLE_DEFINITIONS[role].appearsAsWolfToSeer;
+  return ROLE_DEFINITIONS[role].appearsAsWolfToSeer || getAlignmentBucket(role) !== "VILLAGE";
 }
 function getAlignmentBucket(role) {
   if (!role) return "VILLAGE";
@@ -1697,7 +1697,7 @@ function submitNightAction(room, playerId, payload, rng = Math.random) {
       player,
       room.dayNumber,
       "seer",
-      `Soi ${target.name}: ${isWolf ? "MA S\xD3I" : "Kh\xF4ng ph\u1EA3i Ma s\xF3i"}.`,
+      `Soi ${target.name}: ${isWolf ? "PHE KH\xC1C (\u0111\u1ECF)" : "PHE D\xC2N (xanh)"}.`,
       isWolf
     );
     enqueueNightAction(room, {
@@ -2368,10 +2368,24 @@ function getAllowedChannels(room, viewer) {
   if (!viewer.alive) {
     channels.push("dead");
   }
-  if (viewer.alive && isWolfPackMember(viewer.role)) {
+  const isJailed = room.phase === "NIGHT" && room.nightActions.jailerTarget === viewer.id;
+  if (viewer.alive && isWolfPackMember(viewer.role) && !isJailed) {
     channels.push("wolf");
   }
+  if (viewer.loverId && room.players.some((player) => player.id === viewer.loverId && player.loverId === viewer.id)) {
+    channels.push("lovers");
+  }
+  const jailedPlayerId = room.nightActions.jailerTarget;
+  if (room.phase === "NIGHT" && viewer.alive && jailedPlayerId && room.players.some((player) => player.id === jailedPlayerId && player.alive) && (viewer.role === "jailer" || viewer.id === jailedPlayerId)) {
+    channels.push("jailer");
+  }
   return channels;
+}
+function canUseVoiceChannel(room, player, channel) {
+  if (!player?.alive) return false;
+  if (channel === "public") return getAllowedChannels(room, player).includes("public");
+  if (channel === "wolf") return canSendChatMessage(room, player, "wolf").ok;
+  return canSendChatMessage(room, player, "jailer").ok;
 }
 function canSendChatMessage(room, player, channel) {
   if (!player) return { ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y ng\u01B0\u1EDDi ch\u01A1i." };
@@ -2381,6 +2395,15 @@ function canSendChatMessage(room, player, channel) {
   if (room.phase === "LOBBY" || room.phase === "GAME_OVER") {
     return channel === "public" ? { ok: true } : { ok: false, error: "K\xEAnh n\xE0y ch\u1EC9 d\xF9ng trong tr\u1EADn \u0111\u1EA5u." };
   }
+  if (channel === "lovers") {
+    const hasLover = Boolean(player.loverId) && room.players.some((lover) => lover.id === player.loverId && lover.loverId === player.id);
+    return hasLover ? { ok: true } : { ok: false, error: "Ch\u1EC9 hai ng\u01B0\u1EDDi y\xEAu nhau m\u1EDBi d\xF9ng \u0111\u01B0\u1EE3c k\xEAnh n\xE0y." };
+  }
+  if (channel === "jailer") {
+    const jailedPlayerId = room.nightActions.jailerTarget;
+    const validJailerChat = room.phase === "NIGHT" && player.alive && Boolean(jailedPlayerId) && room.players.some((jailed) => jailed.id === jailedPlayerId && jailed.alive) && (player.role === "jailer" || player.id === jailedPlayerId);
+    return validJailerChat ? { ok: true } : { ok: false, error: "K\xEAnh ph\xF2ng giam ch\u1EC9 m\u1EDF cho K\u1EBB c\u1EA7m t\xF9 v\xE0 ng\u01B0\u1EDDi b\u1ECB c\u1EA7m t\xF9 trong \u0111\xEAm." };
+  }
   if (channel === "dead") {
     return !player.alive ? { ok: true } : { ok: false, error: "Ch\u1EC9 ng\u01B0\u1EDDi \u0111\xE3 ch\u1EBFt m\u1EDBi d\xF9ng \u0111\u01B0\u1EE3c k\xEAnh linh h\u1ED3n." };
   }
@@ -2389,6 +2412,9 @@ function canSendChatMessage(room, player, channel) {
       return { ok: false, error: "B\u1EA1n kh\xF4ng thu\u1ED9c \u0111\xE0n S\xF3i." };
     }
     if (room.phase !== "NIGHT") return { ok: false, error: "K\xEAnh S\xF3i ch\u1EC9 m\u1EDF v\xE0o ban \u0111\xEAm." };
+    if (room.nightActions.jailerTarget === player.id) {
+      return { ok: false, error: "Ng\u01B0\u1EDDi b\u1ECB c\u1EA7m t\xF9 kh\xF4ng th\u1EC3 d\xF9ng k\xEAnh \u0110\xE0n S\xF3i." };
+    }
     return { ok: true };
   }
   if (!player.alive) {
@@ -2889,12 +2915,12 @@ function chooseBotHunterTarget(room, bot) {
 }
 function pickBotDiscussionLine(room, bot) {
   if (bot.role === "seer") {
-    const spottedWolf = bot.seerChecks.find((c) => {
+    const spottedOutsider = bot.seerChecks.find((c) => {
       if (!c.isWolf) return false;
       return room.players.some((p) => p.id === c.targetId && p.alive);
     });
-    if (spottedWolf && Math.random() < 0.65) {
-      return `M\u1ECDi ng\u01B0\u1EDDi ch\xFA \xFD gi\xFAp m\xECnh: t\xF4i th\u1EA5y ${spottedWolf.targetName} r\u1EA5t \u0111\xE1ng ng\u1EDD!`;
+    if (spottedOutsider && Math.random() < 0.65) {
+      return `M\u1ECDi ng\u01B0\u1EDDi ch\xFA \xFD gi\xFAp m\xECnh: t\xF4i th\u1EA5y ${spottedOutsider.targetName} r\u1EA5t \u0111\xE1ng ng\u1EDD!`;
     }
   }
   const pool = room.dayNumber <= 1 ? DISCUSSION_LINES_DAY_1 : DISCUSSION_LINES_LATER;
@@ -3149,6 +3175,7 @@ var GameManager = class {
     this.botTimers = /* @__PURE__ */ new Map();
     this.socketToPlayer = /* @__PURE__ */ new Map();
     this.playerToSocket = /* @__PURE__ */ new Map();
+    this.voiceChannelByPlayer = /* @__PURE__ */ new Map();
     this.rateLimits = /* @__PURE__ */ new Map();
     this.history = [];
     this.io = io;
@@ -3604,10 +3631,10 @@ var GameManager = class {
       room,
       `Tr\u1EDDi s\xE1ng r\u1ED3i! \u0110\u1EBFn l\u01B0\u1EE3t c\u1EA3 l\xE0ng c\xF9ng b\xE0n th\u1EA3o s\xF4i n\u1ED5i xem ai \u0111ang kh\u1EA3 nghi nh\u1EA5t nh\xE9!`
     );
-    this.broadcastRoom(room);
     this.schedule(room, Math.max(15, room.config.discussionDuration) * 1e3, () => {
       this.beginVoting(room);
     });
+    this.broadcastRoom(room);
     this.scheduleBotDiscussionChat(room);
   }
   beginVoting(room, isRevote = false) {
@@ -3620,10 +3647,10 @@ var GameManager = class {
       room,
       isRevote ? "H\xF2a phi\u1EBFu r\u1ED3i nha! M\u1ECDi ng\u01B0\u1EDDi b\u1ECF phi\u1EBFu l\u1EA1i nhanh trong nh\xF3m h\xF2a nh\xE9!" : `H\u1EBFt gi\u1EDD th\u1EA3o lu\u1EADn r\u1ED3i! \u0110\u1EBFn l\u01B0\u1EE3t c\u1EA3 l\xE0ng b\u1ECF phi\u1EBFu ch\u1ECDn ra nghi ph\u1EA1m n\xE0o!`
     );
-    this.broadcastRoom(room);
     this.schedule(room, Math.max(12, room.config.votingDuration) * 1e3, () => {
       this.finishVoting(room);
     });
+    this.broadcastRoom(room);
     this.scheduleBotVotes(room);
   }
   finishVoting(room) {
@@ -3750,6 +3777,22 @@ var GameManager = class {
     const player = room.players.find((p) => p.id === ref.playerId);
     if (!player) return null;
     return { room, player };
+  }
+  leaveVoiceChannel(playerId) {
+    const channel = this.voiceChannelByPlayer.get(playerId);
+    if (!channel) return;
+    this.voiceChannelByPlayer.delete(playerId);
+    const leftSocketId = this.playerToSocket.get(playerId);
+    for (const [otherId, otherChannel] of this.voiceChannelByPlayer.entries()) {
+      if (otherChannel !== channel) continue;
+      const otherSocketId = this.playerToSocket.get(otherId);
+      if (otherSocketId) {
+        this.io.sockets.sockets.get(otherSocketId)?.emit("voice:peer_left", { playerId });
+      }
+    }
+    if (leftSocketId) {
+      this.io.sockets.sockets.get(leftSocketId)?.emit("voice:peer_left", { playerId });
+    }
   }
   attachSocket(socket, room, player) {
     const prevSocket = this.playerToSocket.get(player.id);
@@ -3926,6 +3969,8 @@ var GameManager = class {
       }
     );
     socket.on("room:leave", () => {
+      const current = this.getSessionPlayer(socket);
+      if (current) this.leaveVoiceChannel(current.player.id);
       this.detachAndRemoveIfLobby(socket, true);
       socket.emit("room:left");
     });
@@ -4183,7 +4228,7 @@ var GameManager = class {
       if (!this.checkRateLimit(socket.id, 5)) return;
       const ctx = this.getSessionPlayer(socket);
       if (!ctx) return;
-      const channel = payload?.channel === "wolf" || payload?.channel === "dead" ? payload.channel : "public";
+      const channel = payload?.channel === "wolf" || payload?.channel === "dead" || payload?.channel === "jailer" || payload?.channel === "lovers" ? payload.channel : "public";
       const check = canSendChatMessage(ctx.room, ctx.player, channel);
       if (!check.ok) {
         this.emitError(socket, check.error ?? "Kh\xF4ng th\u1EC3 g\u1EEDi tin nh\u1EAFn \u1EDF k\xEAnh n\xE0y.");
@@ -4205,8 +4250,64 @@ var GameManager = class {
       }
       this.broadcastRoom(ctx.room);
     });
+    socket.on("voice:join", (payload) => {
+      const ctx = this.getSessionPlayer(socket);
+      if (!ctx) return;
+      const channel = payload?.channel === "wolf" || payload?.channel === "jailer" || payload?.channel === "muted" ? payload.channel : "public";
+      if (channel === "muted") {
+        this.leaveVoiceChannel(ctx.player.id);
+        this.voiceChannelByPlayer.set(ctx.player.id, "muted");
+        return;
+      }
+      if (!canUseVoiceChannel(
+        ctx.room,
+        ctx.player,
+        channel
+      )) {
+        this.leaveVoiceChannel(ctx.player.id);
+        this.voiceChannelByPlayer.set(ctx.player.id, "muted");
+        return;
+      }
+      this.leaveVoiceChannel(ctx.player.id);
+      this.voiceChannelByPlayer.set(ctx.player.id, channel);
+      for (const player of ctx.room.players) {
+        if (player.id === ctx.player.id || player.isBot || !player.connected) continue;
+        if (this.voiceChannelByPlayer.get(player.id) !== channel) continue;
+        if (!canUseVoiceChannel(ctx.room, player, channel)) continue;
+        const peerSocketId = this.playerToSocket.get(player.id);
+        if (!peerSocketId) continue;
+        socket.emit("voice:peer_joined", { playerId: player.id });
+        this.io.sockets.sockets.get(peerSocketId)?.emit("voice:peer_joined", {
+          playerId: ctx.player.id
+        });
+      }
+    });
+    socket.on("voice:state", (payload) => {
+      if (!this.checkRateLimit(socket.id, 20)) return;
+      const ctx = this.getSessionPlayer(socket);
+      if (!ctx) return;
+      void payload;
+    });
+    socket.on("voice:signal", (payload) => {
+      if (!this.checkRateLimit(socket.id, 40)) return;
+      const ctx = this.getSessionPlayer(socket);
+      if (!ctx || !payload?.toPlayerId || !payload.signal) return;
+      const fromChannel = this.voiceChannelByPlayer.get(ctx.player.id);
+      if (!fromChannel || fromChannel === "muted") return;
+      if (this.voiceChannelByPlayer.get(payload.toPlayerId) !== fromChannel) return;
+      const target = ctx.room.players.find((player) => player.id === payload.toPlayerId);
+      if (!target || !canUseVoiceChannel(ctx.room, target, fromChannel)) return;
+      const targetSocketId = this.playerToSocket.get(target.id);
+      if (!targetSocketId) return;
+      this.io.sockets.sockets.get(targetSocketId)?.emit("voice:signal", {
+        fromPlayerId: ctx.player.id,
+        signal: payload.signal
+      });
+    });
     socket.on("disconnect", () => {
       this.rateLimits.delete(socket.id);
+      const ctx = this.getSessionPlayer(socket);
+      if (ctx) this.leaveVoiceChannel(ctx.player.id);
       this.detachAndRemoveIfLobby(socket, false);
     });
   }

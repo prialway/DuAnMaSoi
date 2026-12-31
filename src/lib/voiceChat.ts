@@ -115,7 +115,7 @@ class VoiceChatManager {
     this.roomCode = roomCode;
     this.myPlayerId = myPlayerId;
     if (roomCode && myPlayerId && this.socket) {
-      this.socket.emit('voice:join');
+      this.socket.emit('voice:join', { channel: this.voiceChannel });
     }
   }
 
@@ -129,7 +129,7 @@ class VoiceChatManager {
       this.forceMute();
     }
     if (this.socket && this.roomCode) {
-      this.socket.emit('voice:join');
+      this.socket.emit('voice:join', { channel });
     }
   }
 

@@ -14,6 +14,7 @@ import { RulesModal } from './components/RulesModal.tsx';
 import { TopNav } from './components/TopNav.tsx';
 import { soundEngine } from './lib/audio.ts';
 import { narratorVoice } from './lib/narratorVoice.ts';
+import { voiceChat } from './lib/voiceChat.ts';
 import {
   getSavedProfile,
   getSocket,
@@ -77,6 +78,10 @@ export default function App() {
 
   useEffect(() => {
     const socket = getSocket();
+    voiceChat.configure(socket, {
+      onMicChange: () => {},
+      onError: showError,
+    });
 
     const handleConnect = () => {
       const saved = loadSession();
@@ -92,6 +97,7 @@ export default function App() {
     };
 
     const handleState = (nextView: PlayerView) => {
+      voiceChat.syncRoom(nextView.roomCode, nextView.myPlayerId);
       const prevPhase = prevPhaseRef.current;
       prevPhaseRef.current = nextView.phase;
 
@@ -130,6 +136,7 @@ export default function App() {
     const handleLeft = () => {
       saveSession(null);
       narratorVoice.stop();
+      voiceChat.leaveRoom();
       setView(null);
       prevPhaseRef.current = null;
       prevNarrationRef.current = '';
